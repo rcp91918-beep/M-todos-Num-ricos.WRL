@@ -1,7 +1,15 @@
-const V = '1.7';
+const V = '1.8';
 const CACHE = 'metodos-numericos-' + V;
 const ARCHIVOS = ['./', 'index.html', 'manifest-metodos.webmanifest', 'style.css', 'fuentes.css', 'app.js', 'math.js', 'chart.umd.js', 'mathlive.min.js', 'mn-icon.svg', 'mn-icon-192.png', 'mn-icon-512.png', 'mn-icon-maskable-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
+self.addEventListener('install', e => { e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await Promise.all(ARCHIVOS.map(async u => {
+      const r = await fetch(new Request(u, { cache: 'reload' }));
+      if (!r.ok) throw new Error('No se pudo bajar ' + u);
+      await c.put(u, r);
+    }));
+    await self.skipWaiting();
+  })()); });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k !== CACHE && k.startsWith('metodos-numericos-')) await caches.delete(k);

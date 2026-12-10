@@ -1804,7 +1804,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.7";
+  var VERSION = "1.8";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1990,7 +1990,13 @@
   if (isIOS) $("#steps").classList.add("ios");
   setupInstall();
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    const habiaSW = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (habiaSW) location.reload();
+    });
     navigator.serviceWorker.register("sw-metodos.js").then((reg) => {
+      reg.update().catch(() => {
+      });
       reg.addEventListener("updatefound", () => {
         const w = reg.installing;
         w && w.addEventListener("statechange", () => {
