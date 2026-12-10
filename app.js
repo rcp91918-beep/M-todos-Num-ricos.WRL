@@ -1794,7 +1794,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.2";
+  var VERSION = "1.3";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1893,7 +1893,7 @@
   buildNav();
   window.addEventListener("hashchange", route);
   route();
-  var deferred = null;
+  var deferred = window.__bip || null;
   var standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
   var bar = $("#install");
@@ -1914,6 +1914,10 @@
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferred = e;
+    setupInstall();
+  });
+  window.addEventListener("bip-ready", () => {
+    deferred = window.__bip;
     setupInstall();
   });
   window.addEventListener("appinstalled", () => {
