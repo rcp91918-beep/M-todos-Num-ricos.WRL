@@ -1824,7 +1824,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.9";
+  var VERSION = "2.0";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1849,18 +1849,20 @@
     nav.innerHTML = "";
     nav.append(el("a", { href: "#/", class: "navhome" }, "\u{1F3E0} Inicio"));
     GRUPOS.forEach((g) => {
-      nav.append(el("div", { class: "navgroup" }, `${g.num}. ${g.nombre}`));
-      METODOS.filter((m) => m.grupo === g.id).forEach((m) => nav.append(el("a", { href: "#/" + m.id, "data-id": m.id }, m.nombre)));
+      nav.append(el("div", { class: "navgroup g-" + g.id }, `${g.num}. ${g.nombre}`));
+      METODOS.filter((m) => m.grupo === g.id).forEach((m) => nav.append(el("a", { class: "g-" + m.grupo, href: "#/" + m.id, "data-id": m.id }, m.nombre)));
     });
   }
+  var ICONOS = { raices: "\u221A", sistemas: "\u25A6", ajuste: "\u223F", integracion: "\u222B" };
   function home() {
     destroyCharts();
     main.innerHTML = "";
-    main.append(el("h1", {}, "M\xE9todos Num\xE9ricos"), el("p", { class: "lead" }, "Programa elaborado por Willian Rioja Lopez", el("br"), "Basado en el libro de M\xE9todos Num\xE9ricos de Chapra", el("br"), "\xA9 2026"));
+    main.className = "main";
+    main.append(el("div", { class: "hero" }, el("h1", {}, "M\xE9todos Num\xE9ricos"), el("p", { class: "sub" }, "Calcula \xB7 Grafica \xB7 Aprende"), el("p", { class: "lead" }, "Programa elaborado por Willian Rioja Lopez", el("br"), "Basado en el libro de M\xE9todos Num\xE9ricos de Chapra", el("br"), "\xA9 2026")));
     GRUPOS.forEach((g) => {
-      main.append(el("h2", { class: "grp" }, el("span", { class: "num" }, g.num), g.nombre));
+      main.append(el("h2", { class: "grp g-" + g.id }, el("span", { class: "num" }, g.num), g.nombre));
       const grid = el("div", { class: "cards" });
-      METODOS.filter((m) => m.grupo === g.id).forEach((m) => grid.append(el("a", { class: "mcard", href: "#/" + m.id }, el("b", {}, m.nombre), el("span", {}, m.desc))));
+      METODOS.filter((m) => m.grupo === g.id).forEach((m) => grid.append(el("a", { class: "mcard g-" + m.grupo, href: "#/" + m.id }, el("i", { class: "ico" }, ICONOS[m.grupo]), el("div", {}, el("b", {}, m.nombre), el("span", {}, m.desc)), el("em", { class: "chev" }, "\u203A"))));
       main.append(grid);
     });
   }
@@ -1874,6 +1876,7 @@
   function metodo(m) {
     destroyCharts();
     main.innerHTML = "";
+    main.className = "main g-" + m.grupo;
     let built;
     try {
       built = buildForm(m, estadoMN[m.id]);
@@ -1953,6 +1956,24 @@
     const f = document.querySelector("form.form");
     if (f && document.querySelector(".out .summary")) f.requestSubmit();
   });
+  var temaBtn = $("#tema");
+  function pintarTema() {
+    const t = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    temaBtn.textContent = t === "light" ? "\u{1F319}" : "\u2600\uFE0F";
+    temaBtn.title = t === "light" ? "Cambiar a modo oscuro" : "Cambiar a modo claro";
+    const mt = document.querySelector('meta[name="theme-color"]');
+    if (mt) mt.setAttribute("content", t === "light" ? "#10244a" : "#0b1222");
+  }
+  temaBtn.addEventListener("click", () => {
+    const t = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+    try {
+      localStorage.setItem("mn-tema", t);
+    } catch (e) {
+    }
+    pintarTema();
+  });
+  pintarTema();
   $("#burger").addEventListener("click", () => document.body.classList.toggle("menu-open"));
   $("#scrim").addEventListener("click", () => document.body.classList.remove("menu-open"));
   $("#ver").textContent = "Versi\xF3n " + VERSION;

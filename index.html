@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="description" content="Métodos numéricos con tablas de iteración y gráficas, como las hojas de Excel. Funciona sin internet.">
 <script>window.__bip=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e;window.dispatchEvent(new Event("bip-ready"))});</script>
+<script>(function(){var d=document.documentElement,t;try{t=localStorage.getItem("mn-tema")}catch(e){}if(t!=="light"&&t!=="dark")t=(window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark";d.setAttribute("data-theme",t)})();</script>
 <link rel="manifest" href="manifest-metodos.webmanifest">
 <link rel="icon" href="mn-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="mn-icon-192.png">
@@ -18,10 +19,11 @@
 <body>
 <header class="top">
   <button id="burger" class="burger" aria-label="Menú">☰</button>
-  <a class="brand" href="#/">Métodos Numéricos</a>
+  <a class="brand" href="#/"><img class="logo" src="mn-icon.svg" alt="">Métodos Numéricos</a>
   <label class="decs">Decimales
     <select id="dec"><option>4</option><option selected>6</option><option>8</option><option>10</option></select>
   </label>
+  <button id="tema" class="themebtn" type="button" aria-label="Cambiar modo claro u oscuro"></button>
 </header>
 <div id="scrim" class="scrim"></div>
 <aside id="nav" class="nav" aria-label="Métodos"></aside>
