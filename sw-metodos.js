@@ -1,4 +1,4 @@
-const V = '1.8';
+const V = '1.9';
 const CACHE = 'metodos-numericos-' + V;
 const ARCHIVOS = ['./', 'index.html', 'manifest-metodos.webmanifest', 'style.css', 'fuentes.css', 'app.js', 'math.js', 'chart.umd.js', 'mathlive.min.js', 'mn-icon.svg', 'mn-icon-192.png', 'mn-icon-512.png', 'mn-icon-maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil((async () => {

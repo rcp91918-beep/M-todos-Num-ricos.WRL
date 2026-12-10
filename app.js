@@ -258,6 +258,7 @@
     } }, "\u2328 Teclado matem\xE1tico");
     return {
       node: labelOf(inp, el("div", {}, scroller, kb)),
+      snap: () => typeof mf.value === "string" ? mf.value : inp.def || "",
       read() {
         const t = (mf.value || "").trim();
         if (!t) {
@@ -277,6 +278,7 @@
     const i = el("input", { type: "text", inputmode: "decimal", value: inp.def ?? "", autocomplete: "off" });
     return {
       node: labelOf(inp, i),
+      snap: () => i.value,
       read() {
         const s = i.value.trim();
         if (s === "" && inp.optional) return null;
@@ -340,7 +342,7 @@
         row.push(cb);
         tr.append(el("td", { class: "sep" }, cb));
         if (inp.x0) {
-          const cx = cell(A && A[i] && A[i][n + 1] !== void 0 ? A[i][n + 1] : 0);
+          const cx = cell(A && A[i] && A[i][n + 1] !== void 0 ? A[i][n + 1] : inp.def.x0 && inp.def.x0[i] !== void 0 ? inp.def.x0[i] : 0);
           row.push(cx);
           tr.append(el("td", { class: "sep" }, cx));
         }
@@ -359,6 +361,7 @@
     box.append(el("label", {}, inp.label), el("div", { class: "row" }, el("span", { class: "chip" }, "Tama\xF1o"), sel, el("small", {}, "Puedes pegar un rango copiado de Excel.")), wrap);
     return {
       node: box,
+      snap: () => ({ A: cells.map((r) => r.slice(0, n).map((c) => c.value)), b: cells.map((r) => r[n].value), x0: inp.x0 ? cells.map((r) => r[n + 1].value) : void 0 }),
       read() {
         const A = [], b = [], x0 = [];
         cells.forEach((row, i) => {
@@ -414,6 +417,7 @@
     box.append(el("label", {}, inp.label), inp.fixedRows ? el("small", {}, `${rowsN} puntos fijos. Puedes pegar un rango copiado de Excel.`) : el("div", { class: "row" }, el("span", { class: "chip" }, "Filas"), rowsSel, el("small", {}, "Puedes pegar columnas copiadas de Excel.")), wrap);
     return {
       node: box,
+      snap: () => cells.map((row) => row.map((c) => c.value)),
       read() {
         return cells.map((row, i) => row.map((c, j) => {
           const v = parseNum(c.value);
@@ -472,6 +476,7 @@
     box.append(el("label", {}, inp.label), el("div", { class: "row" }, kSel, el("span", { class: "chip" }, "Filas"), rowsSel), el("small", {}, "Columnas: Y primero, luego X1, X2\u2026 Puedes pegar desde Excel."), wrap);
     return {
       node: box,
+      snap: () => ({ k, rows: cells.map((row) => row.map((c) => c.value)) }),
       read() {
         const y = [], X = [];
         cells.forEach((row, i) => {
@@ -512,7 +517,7 @@
     });
     build();
     box.append(el("label", {}, inp.label), el("div", { class: "row" }, el("span", { class: "chip" }, "Grado"), gSel), wrap);
-    return { node: box, read() {
+    return { node: box, snap: () => cells.map((c) => c.value), read() {
       return cells.map((c, k) => {
         const v = parseNum(c.value);
         if (!Number.isFinite(v)) throw new Error("Coeficiente no v\xE1lido en x^" + (g - k) + ".");
@@ -520,10 +525,20 @@
       });
     } };
   }
-  function buildForm(method) {
+  function conGuardado(inp, s) {
+    const esTexto = (t) => typeof t === "string";
+    const esLista = (t) => Array.isArray(t) && t.length > 0;
+    if (inp.type === "fx" || inp.type === "num" || inp.type === "int") return esTexto(s) ? { ...inp, def: s } : inp;
+    if (inp.type === "sistema") return s && esLista(s.A) && esLista(s.b) ? { ...inp, def: s } : inp;
+    if (inp.type === "datos" || inp.type === "coefs") return esLista(s) ? { ...inp, def: s } : inp;
+    if (inp.type === "datosMulti") return s && esLista(s.rows) && +s.k >= inp.kMin && +s.k <= inp.kMax ? { ...inp, kDef: +s.k, def: s.rows } : inp;
+    return inp;
+  }
+  function buildForm(method, saved) {
     const form = el("form", { class: "form", novalidate: true });
     const fields = {};
-    method.inputs.forEach((inp) => {
+    method.inputs.forEach((orig) => {
+      const inp = saved && saved[orig.k] !== void 0 ? conGuardado(orig, saved[orig.k]) : orig;
       let f;
       if (inp.type === "fx") f = mathField(inp);
       else if (inp.type === "num" || inp.type === "int") f = numField({ ...inp, int: inp.type === "int" });
@@ -550,7 +565,12 @@
       });
       return v;
     };
-    return { form, read };
+    const snap = () => {
+      const s = {};
+      for (const [k, f] of Object.entries(fields)) s[k] = f.snap();
+      return s;
+    };
+    return { form, read, snap };
   }
   var charts = [];
   function destroyCharts() {
@@ -1804,7 +1824,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.8";
+  var VERSION = "1.9";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1844,18 +1864,47 @@
       main.append(grid);
     });
   }
+  var estadoMN = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("mn-estado") || "{}") || {};
+    } catch (e) {
+      return {};
+    }
+  })();
   function metodo(m) {
     destroyCharts();
     main.innerHTML = "";
-    const { form, read } = buildForm(m);
+    let built;
+    try {
+      built = buildForm(m, estadoMN[m.id]);
+    } catch (e) {
+      built = buildForm(m, null);
+    }
+    const { form, read, snap } = built;
+    const guardar = () => {
+      try {
+        estadoMN[m.id] = snap();
+        localStorage.setItem("mn-estado", JSON.stringify(estadoMN));
+      } catch (e) {
+      }
+    };
+    ["input", "change", "focusout"].forEach((t) => form.addEventListener(t, guardar));
     const out = el("div", { class: "out", "aria-live": "polite" });
     const err = el("div", { class: "banner err", hidden: true });
     const run = el("button", { type: "submit", class: "primary" }, "Calcular");
-    const reset = el("button", { type: "button", class: "ghost", onclick: () => metodo(m) }, "Restablecer ejemplo");
+    const reset = el("button", { type: "button", class: "ghost", onclick: () => {
+      delete estadoMN[m.id];
+      try {
+        localStorage.setItem("mn-estado", JSON.stringify(estadoMN));
+      } catch (e) {
+      }
+      metodo(m);
+    } }, "Restablecer ejemplo");
     form.append(el("div", { class: "actions" }, run, reset));
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       err.hidden = true;
+      guardar();
       try {
         const v = read();
         const res = m.run(v);
