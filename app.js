@@ -1664,22 +1664,11 @@
     },
     /* ---- sistemas ---- */
     {
-      id: "lu3",
+      id: "lu",
       grupo: "sistemas",
-      nombre: "Descomposici\xF3n LU 3\xD73",
-      desc: "matriz A, vector B",
-      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B", nMin: 3, nMax: 3, def: { A: [[5, 1, 0], [2, 6, 1], [0, 1, 7]], b: [6, 8, 12] } }],
-      run: (v) => descomposicionLU(v.sis)
-    },
-    {
-      id: "lu10",
-      grupo: "sistemas",
-      nombre: "Descomposici\xF3n LU 10\xD710",
-      desc: "hasta 10 ecuaciones",
-      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B", nMin: 2, nMax: 10, def: {
-        A: [[25, -3, 5, -2, 1, -4, 2, -1, 3, -2], [-4, 30, 2, -5, 3, 1, -2, 4, -1, 2], [3, -2, 28, 4, -3, 2, -1, 5, -4, 1], [-1, 4, -3, 32, 2, -5, 3, -2, 1, -4], [2, -1, 4, -3, 27, 5, -2, 1, -4, 3], [-5, 2, -1, 4, -2, 29, 3, -4, 2, 1], [1, -4, 3, -2, 5, -1, 31, 2, -3, 4], [-2, 3, -5, 1, -4, 2, -1, 26, 4, -3], [4, -1, 2, -4, 3, -2, 5, -1, 30, 2], [-3, 5, -2, 3, -1, 4, -4, 2, -5, 28]],
-        b: [15, -22, 38, -10, 27, -31, 44, -18, 33, 12]
-      } }],
+      nombre: "Descomposici\xF3n LU",
+      desc: "de 3\xD73 hasta 10\xD710",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B (elige el tama\xF1o)", nMin: 3, nMax: 10, def: { A: [[5, 1, 0], [2, 6, 1], [0, 1, 7]], b: [6, 8, 12] } }],
       run: (v) => descomposicionLU(v.sis)
     },
     {
@@ -1815,7 +1804,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.6";
+  var VERSION = "1.7";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
