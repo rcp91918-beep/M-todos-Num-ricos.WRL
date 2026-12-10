@@ -1794,7 +1794,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.3";
+  var VERSION = "1.4";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1897,9 +1897,40 @@
   var standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
   var bar = $("#install");
-  function showSteps() {
+  async function diagnostico() {
+    const L = [];
+    const ok = (c, t) => L.push((c ? "\u2714 " : "\u2718 ") + t);
+    ok(location.protocol === "https:", "P\xE1gina segura (https)");
+    ok(!!deferred, "Chrome permiti\xF3 instalar (aviso recibido)");
+    ok(!!standalone(), "Abierta como app instalada");
+    try {
+      const link = document.querySelector("link[rel=manifest]");
+      const r = await fetch(link.href, { cache: "no-store" });
+      ok(r.ok, "Manifiesto encontrado (" + r.status + ")");
+      if (r.ok) {
+        const m = await r.json();
+        ok(!!m.name && !!m.start_url && m.display === "standalone", "Manifiesto completo");
+        for (const ic of m.icons || []) {
+          const ri = await fetch(new URL(ic.src, link.href), { cache: "no-store" });
+          ok(ri.ok, "Icono " + ic.sizes + " (" + ri.status + ")");
+        }
+      }
+    } catch (e) {
+      ok(false, "Manifiesto: " + e.message);
+    }
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      ok(!!(reg && reg.active), "Modo sin internet activo" + (reg && reg.active ? " (" + reg.active.scriptURL.split("/").pop() + ")" : ""));
+    } catch (e) {
+      ok(false, "Modo sin internet: " + e.message);
+    }
+    return L.join("\n");
+  }
+  async function showSteps() {
     const dlg = $("#steps");
     dlg.showModal();
+    $("#diag").textContent = "Revisando\u2026";
+    $("#diag").textContent = await diagnostico();
   }
   function setupInstall() {
     let hidden = false;

@@ -57,3 +57,5 @@ dialog.steps{background:var(--panel);color:var(--txt);border:1px solid var(--lin
  .main,.foot{margin-left:0;padding-left:14px;padding-right:14px}.charts{grid-template-columns:1fr}
  h1{font-size:22px}input.cell{width:70px}.form{padding:12px}
 }
+
+.diag{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:ui-monospace,monospace}
