@@ -1,0 +1,1955 @@
+(() => {
+  // ../metodos-numericos/js/expr.js
+  var FN = {
+    sin: "sin",
+    cos: "cos",
+    tan: "tan",
+    cot: "cot",
+    sec: "sec",
+    csc: "csc",
+    arcsin: "asin",
+    arccos: "acos",
+    arctan: "atan",
+    sinh: "sinh",
+    cosh: "cosh",
+    tanh: "tanh",
+    ln: "log",
+    log: "log10",
+    lg: "log10",
+    exp: "exp"
+  };
+  var SKIP = /* @__PURE__ */ new Set(["\\,", "\\;", "\\!", "\\ ", "\\:", "\\quad", "\\qquad", "\\displaystyle", "\\left", "\\right", "\\mathrm", "\\operatorname"]);
+  function tokenize(s) {
+    const t = [];
+    const re = /\\[a-zA-Z]+|\\.|\d+\.?\d*|\.\d+|[a-zA-Z]|\S/g;
+    let m;
+    while (m = re.exec(s)) t.push(m[0] === "\u2212" ? "-" : m[0]);
+    return t;
+  }
+  function latexToExpr(src) {
+    const t = tokenize(src || "");
+    let i = 0;
+    function skipNoise() {
+      while (i < t.length && (t[i] === "\\left" || t[i] === "\\right" || SKIP.has(t[i]) && t[i] !== "\\mathrm" && t[i] !== "\\operatorname")) i++;
+    }
+    function group() {
+      skipNoise();
+      if (t[i] === "{") {
+        i++;
+        const r2 = seq("}");
+        i++;
+        return "(" + r2 + ")";
+      }
+      return atom(true);
+    }
+    function name() {
+      if (t[i] === "{") {
+        i++;
+        let n = "";
+        while (i < t.length && t[i] !== "}") n += t[i++];
+        i++;
+        return n;
+      }
+      return t[i++];
+    }
+    function atom(noPost) {
+      skipNoise();
+      const tk = t[i++];
+      let out;
+      if (tk === void 0) throw new Error("Expresi\xF3n incompleta");
+      if (/^(\d|\.)/.test(tk)) out = tk;
+      else if (tk === "(") {
+        out = "(" + seq(")") + ")";
+        i++;
+      } else if (tk === "[") {
+        out = "(" + seq("]") + ")";
+        i++;
+      } else if (tk === "{") {
+        out = "(" + seq("}") + ")";
+        i++;
+      } else if (tk === "|") {
+        out = "abs(" + seq("|") + ")";
+        i++;
+      } else if (tk === "\\frac" || tk === "\\dfrac" || tk === "\\tfrac") {
+        const a = group(), b = group();
+        out = "(" + a + "/" + b + ")";
+      } else if (tk === "\\sqrt") {
+        let n = null;
+        if (t[i] === "[") {
+          i++;
+          n = seq("]");
+          i++;
+        }
+        const a = group();
+        out = n ? `nthRoot(${a},${n})` : `sqrt(${a})`;
+      } else if (tk === "\\pi") out = "pi";
+      else if (tk === "\\exponentialE") out = "e";
+      else if (tk === "\\mathrm" || tk === "\\operatorname") {
+        const n = name();
+        out = fn(n);
+      } else if (tk.startsWith("\\") && FN[tk.slice(1)]) out = fn(tk.slice(1));
+      else if (tk === "a" && t[i] === "b" && t[i + 1] === "s" && (t[i + 2] === "(" || t[i + 2] === "\\left")) {
+        i += 2;
+        out = "abs" + atom(true);
+      } else if (/^[a-zA-Z]$/.test(tk)) {
+        out = tk;
+        if (t[i] === "_") {
+          i++;
+          out += name();
+        }
+      } else throw new Error("No reconozco \xAB" + tk + "\xBB");
+      if (!noPost) {
+        while (t[i] === "^") {
+          i++;
+          out = out + "^" + group();
+        }
+      }
+      return out;
+    }
+    function fn(n) {
+      if (n === "e") return "e";
+      if (!FN[n]) return n;
+      let pw = null;
+      if (t[i] === "^") {
+        i++;
+        pw = group();
+      }
+      const abierto = t[i] === "(" || t[i] === "\\left" && t[i + 1] === "(";
+      const arg = atom(abierto);
+      const call = FN[n] + "(" + arg.replace(/^\((.*)\)$/s, (m, g) => balanced(g) ? g : m) + ")";
+      return pw ? `(${call})^${pw}` : call;
+    }
+    function balanced(g) {
+      let d = 0;
+      for (const c of g) {
+        if (c === "(") d++;
+        else if (c === ")") {
+          d--;
+          if (d < 0) return false;
+        }
+      }
+      return d === 0;
+    }
+    function seq(end) {
+      let out = "", prevOperand = false;
+      while (i < t.length) {
+        skipNoise();
+        const tk = t[i];
+        if (tk === end) break;
+        if (tk === void 0) break;
+        if (tk === "+" || tk === "-" || tk === "*" || tk === "/") {
+          out += tk;
+          i++;
+          prevOperand = false;
+          continue;
+        }
+        if (tk === "\\cdot" || tk === "\\times") {
+          out += "*";
+          i++;
+          prevOperand = false;
+          continue;
+        }
+        if (tk === "\\div") {
+          out += "/";
+          i++;
+          prevOperand = false;
+          continue;
+        }
+        if (tk === "=" || tk === ")" || tk === "}" || tk === "]") throw new Error("Par\xE9ntesis o signo inesperado");
+        if (prevOperand) out += "*";
+        out += atom(false);
+        prevOperand = true;
+      }
+      return out;
+    }
+    const r = seq(null);
+    if (i < t.length) throw new Error("Expresi\xF3n no v\xE1lida");
+    if (!r.trim()) throw new Error("Escribe una expresi\xF3n");
+    return r;
+  }
+  function compileFx(latexOrExpr, vars = ["x"], isLatex = true) {
+    const expr = isLatex ? latexToExpr(latexOrExpr) : latexOrExpr;
+    const node = math.parse(expr);
+    const code = node.compile();
+    const f = (...a) => {
+      const scope = {};
+      vars.forEach((v, k) => scope[v] = a[k]);
+      const r = code.evaluate(scope);
+      return typeof r === "number" ? r : r && typeof r.re === "number" && r.im === 0 ? r.re : NaN;
+    };
+    f.expr = expr;
+    f.node = node;
+    return f;
+  }
+  function derivativeOf(f) {
+    try {
+      const d = math.derivative(f.node, "x");
+      const code = d.compile();
+      const g = (x) => {
+        const r = code.evaluate({ x });
+        return typeof r === "number" ? r : NaN;
+      };
+      g.expr = d.toString();
+      return g;
+    } catch (e) {
+      const g = (x) => {
+        const h = 1e-6 * Math.max(1, Math.abs(x));
+        return (f(x + h) - f(x - h)) / (2 * h);
+      };
+      g.expr = "(derivada num\xE9rica)";
+      return g;
+    }
+  }
+
+  // ../metodos-numericos/js/ui.js
+  var state = { dec: 6 };
+  var el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") e.className = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (v !== void 0 && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+    }
+    kids.flat().forEach((c) => c != null && e.append(c.nodeType ? c : document.createTextNode(c)));
+    return e;
+  };
+  function fmt(v) {
+    if (v === null || v === void 0 || v === "") return "\u2014";
+    if (typeof v === "object" && "pct" in v) return fmt(v.pct) + " %";
+    if (typeof v === "string") return v;
+    if (typeof v === "boolean") return v ? "S\xED" : "No";
+    if (!Number.isFinite(v)) return String(v);
+    if (Number.isInteger(v) && Math.abs(v) < 1e12) return String(v);
+    const a = Math.abs(v);
+    if (a !== 0 && (a >= 1e9 || a < Math.pow(10, -state.dec))) return v.toExponential(Math.max(state.dec - 2, 3));
+    return v.toFixed(state.dec);
+  }
+  var parseNum = (s) => {
+    const t = String(s).trim().replace(",", ".");
+    if (t === "") return NaN;
+    const n = Number(t);
+    return n;
+  };
+  function labelOf(inp, ctrl) {
+    return el("div", { class: "field" + (inp.type === "fx" ? " wide" : "") }, el("label", {}, inp.label), ctrl, inp.hint ? el("small", {}, inp.hint) : null);
+  }
+  function mathField(inp) {
+    const mf = document.createElement("math-field");
+    mf.className = "mf";
+    mf.setAttribute("math-virtual-keyboard-policy", "auto");
+    mf.setAttribute("aria-label", inp.label);
+    const set = () => {
+      try {
+        mf.value = inp.def || "";
+      } catch (e) {
+      }
+    };
+    set();
+    customElements.whenDefined("math-field").then(set);
+    return {
+      node: labelOf(inp, mf),
+      read() {
+        const t = (mf.value || "").trim();
+        if (!t) {
+          if (inp.optional) return "";
+          throw new Error("Falta escribir " + inp.label + ".");
+        }
+        try {
+          compileFx(t);
+        } catch (e) {
+          throw new Error(inp.label + ": " + e.message);
+        }
+        return t;
+      }
+    };
+  }
+  function numField(inp) {
+    const i = el("input", { type: "text", inputmode: "decimal", value: inp.def ?? "", autocomplete: "off" });
+    return {
+      node: labelOf(inp, i),
+      read() {
+        const s = i.value.trim();
+        if (s === "" && inp.optional) return null;
+        const n = parseNum(s);
+        if (!Number.isFinite(n)) throw new Error("Escribe un n\xFAmero v\xE1lido en \xAB" + inp.label + "\xBB.");
+        if (inp.int && !Number.isInteger(n)) throw new Error("\xAB" + inp.label + "\xBB debe ser un entero.");
+        if (inp.min != null && n < inp.min) throw new Error("\xAB" + inp.label + "\xBB debe ser \u2265 " + inp.min + ".");
+        if (inp.max != null && n > inp.max) throw new Error("\xAB" + inp.label + "\xBB debe ser \u2264 " + inp.max + ".");
+        return n;
+      }
+    };
+  }
+  function cell(val = "", extra = {}) {
+    return el("input", { type: "text", inputmode: "decimal", value: val, autocomplete: "off", class: "cell", ...extra });
+  }
+  function pasteGrid(grid, tbody, getCells, onNeedRows) {
+    tbody.addEventListener("paste", (ev) => {
+      const t = (ev.clipboardData || window.clipboardData).getData("text");
+      if (!t) return;
+      const target = ev.target.closest("input");
+      if (!target) return;
+      const rows = t.replace(/\r/g, "").split("\n").filter((r) => r.length).map((r) => r.split(/\t|;/));
+      if (rows.length === 1 && rows[0].length === 1) return;
+      ev.preventDefault();
+      const all = getCells();
+      const pos = all.findIndex((r) => r.includes(target));
+      const col = all[pos].indexOf(target);
+      if (onNeedRows) onNeedRows(pos + rows.length);
+      const now = getCells();
+      rows.forEach((r, i) => r.forEach((v, j) => {
+        const c = now[pos + i] && now[pos + i][col + j];
+        if (c) c.value = v.trim();
+      }));
+    });
+  }
+  function sistemaField(inp) {
+    const box = el("div", { class: "field wide" });
+    let n = inp.def.b.length;
+    const wrap = el("div", { class: "gridwrap" });
+    const sel = el("select", {}, ...Array.from({ length: inp.nMax - inp.nMin + 1 }, (_, k) => el("option", { value: inp.nMin + k }, `${inp.nMin + k} \xD7 ${inp.nMin + k}`)));
+    sel.value = n;
+    if (inp.nMin === inp.nMax) sel.disabled = true;
+    let cells = [];
+    const build = () => {
+      const A = cells.length ? cells.map((r) => r.map((c) => c.value)) : null;
+      wrap.innerHTML = "";
+      const table = el("table", { class: "grid" });
+      const head = el("tr", {}, el("th", {}), ...Array.from({ length: n }, (_, j) => el("th", {}, "A" + (j + 1))), el("th", { class: "sep" }, "B"), inp.x0 ? el("th", { class: "sep" }, "X\u2080") : null);
+      table.append(el("thead", {}, head));
+      const tb = el("tbody");
+      cells = [];
+      for (let i = 0; i < n; i++) {
+        const row = [];
+        const tr = el("tr", {}, el("th", {}, "F" + (i + 1)));
+        for (let j = 0; j < n; j++) {
+          const c = cell(A && A[i] && A[i][j] !== void 0 ? A[i][j] : inp.def.A[i] && inp.def.A[i][j] !== void 0 ? inp.def.A[i][j] : i === j ? 1 : 0);
+          row.push(c);
+          tr.append(el("td", {}, c));
+        }
+        const cb = cell(A && A[i] && A[i][n] !== void 0 ? A[i][n] : inp.def.b[i] ?? 0);
+        row.push(cb);
+        tr.append(el("td", { class: "sep" }, cb));
+        if (inp.x0) {
+          const cx = cell(A && A[i] && A[i][n + 1] !== void 0 ? A[i][n + 1] : 0);
+          row.push(cx);
+          tr.append(el("td", { class: "sep" }, cx));
+        }
+        cells.push(row);
+        tb.append(tr);
+      }
+      table.append(tb);
+      pasteGrid(table, tb, () => cells);
+      wrap.append(table);
+    };
+    sel.addEventListener("change", () => {
+      n = +sel.value;
+      build();
+    });
+    build();
+    box.append(el("label", {}, inp.label), el("div", { class: "row" }, el("span", { class: "chip" }, "Tama\xF1o"), sel, el("small", {}, "Puedes pegar un rango copiado de Excel.")), wrap);
+    return {
+      node: box,
+      read() {
+        const A = [], b = [], x0 = [];
+        cells.forEach((row, i) => {
+          const vals = row.map((c, j) => {
+            const v = parseNum(c.value);
+            if (!Number.isFinite(v)) throw new Error("Dato no v\xE1lido en la fila " + (i + 1) + ", columna " + (j + 1) + ".");
+            return v;
+          });
+          A.push(vals.slice(0, n));
+          b.push(vals[n]);
+          if (inp.x0) x0.push(vals[n + 1]);
+        });
+        return { A, b, x0 };
+      }
+    };
+  }
+  function datosField(inp) {
+    const box = el("div", { class: "field wide" });
+    const cols = inp.cols;
+    let rowsN = inp.def.length;
+    const rowsSel = el("input", { type: "number", min: inp.nMin || 2, max: inp.nMax || 40, value: rowsN, class: "small" });
+    const wrap = el("div", { class: "gridwrap" });
+    let cells = [];
+    const build = (n) => {
+      const old = cells.map((r) => r.map((c) => c.value));
+      wrap.innerHTML = "";
+      const table = el("table", { class: "grid" });
+      table.append(el("thead", {}, el("tr", {}, el("th", {}, "n"), ...cols.map((c) => el("th", {}, c)))));
+      const tb = el("tbody");
+      cells = [];
+      for (let i = 0; i < n; i++) {
+        const row = cols.map((_, j) => cell(old[i] ? old[i][j] : inp.def[i] ? inp.def[i][j] : ""));
+        cells.push(row);
+        tb.append(el("tr", {}, el("th", {}, i + 1), ...row.map((c) => el("td", {}, c))));
+      }
+      table.append(tb);
+      pasteGrid(table, tb, () => cells, (need) => {
+        if (!inp.fixedRows) {
+          const nn = Math.min(Math.max(need, rowsN), inp.nMax || 40);
+          rowsSel.value = nn;
+          rowsN = nn;
+          build(nn);
+        }
+      });
+      wrap.append(table);
+    };
+    rowsSel.addEventListener("change", () => {
+      rowsN = Math.max(inp.nMin || 2, Math.min(inp.nMax || 40, +rowsSel.value || 2));
+      rowsSel.value = rowsN;
+      build(rowsN);
+    });
+    build(rowsN);
+    box.append(el("label", {}, inp.label), inp.fixedRows ? el("small", {}, `${rowsN} puntos fijos. Puedes pegar un rango copiado de Excel.`) : el("div", { class: "row" }, el("span", { class: "chip" }, "Filas"), rowsSel, el("small", {}, "Puedes pegar columnas copiadas de Excel.")), wrap);
+    return {
+      node: box,
+      read() {
+        return cells.map((row, i) => row.map((c, j) => {
+          const v = parseNum(c.value);
+          if (!Number.isFinite(v)) throw new Error(`Dato no v\xE1lido en la fila ${i + 1}, columna \xAB${cols[j]}\xBB.`);
+          return v;
+        }));
+      },
+      fill(col, vals) {
+        vals.forEach((v, i) => {
+          if (cells[i]) cells[i][col].value = String(+v.toPrecision(12));
+        });
+      },
+      count: () => cells.length
+    };
+  }
+  function datosMultiField(inp) {
+    const box = el("div", { class: "field wide" });
+    let k = inp.kDef, n = inp.def.length;
+    const wrap = el("div", { class: "gridwrap" });
+    const kSel = el("select", {}, ...Array.from({ length: inp.kMax - inp.kMin + 1 }, (_, q) => el("option", { value: inp.kMin + q }, `${inp.kMin + q} variable${inp.kMin + q > 1 ? "s" : ""} independiente${inp.kMin + q > 1 ? "s" : ""}`)));
+    kSel.value = k;
+    const rowsSel = el("input", { type: "number", min: 3, max: 40, value: n, class: "small" });
+    let cells = [];
+    const build = () => {
+      const old = cells.map((r) => r.map((c) => c.value));
+      wrap.innerHTML = "";
+      const table = el("table", { class: "grid" });
+      table.append(el("thead", {}, el("tr", {}, el("th", {}, "n"), el("th", {}, "Y"), ...Array.from({ length: k }, (_, j) => el("th", {}, "X" + (j + 1))))));
+      const tb = el("tbody");
+      cells = [];
+      for (let i = 0; i < n; i++) {
+        const row = Array.from({ length: k + 1 }, (_, j) => cell(old[i] && old[i][j] !== void 0 ? old[i][j] : inp.def[i] && inp.def[i][j] !== void 0 ? inp.def[i][j] : ""));
+        cells.push(row);
+        tb.append(el("tr", {}, el("th", {}, i + 1), ...row.map((c) => el("td", {}, c))));
+      }
+      table.append(tb);
+      pasteGrid(table, tb, () => cells, (need) => {
+        if (need > n) {
+          n = Math.min(need, 40);
+          rowsSel.value = n;
+          build();
+        }
+      });
+      wrap.append(table);
+    };
+    kSel.addEventListener("change", () => {
+      k = +kSel.value;
+      build();
+    });
+    rowsSel.addEventListener("change", () => {
+      n = Math.max(3, Math.min(40, +rowsSel.value || 3));
+      rowsSel.value = n;
+      build();
+    });
+    build();
+    box.append(el("label", {}, inp.label), el("div", { class: "row" }, kSel, el("span", { class: "chip" }, "Filas"), rowsSel), el("small", {}, "Columnas: Y primero, luego X1, X2\u2026 Puedes pegar desde Excel."), wrap);
+    return {
+      node: box,
+      read() {
+        const y = [], X = [];
+        cells.forEach((row, i) => {
+          const vals = row.map((c, j) => {
+            const v = parseNum(c.value);
+            if (!Number.isFinite(v)) throw new Error(`Dato no v\xE1lido en la fila ${i + 1}, columna ${j === 0 ? "Y" : "X" + j}.`);
+            return v;
+          });
+          y.push(vals[0]);
+          X.push(vals.slice(1));
+        });
+        return { y, X };
+      }
+    };
+  }
+  function coefsField(inp) {
+    const box = el("div", { class: "field wide" });
+    let g = inp.def.length - 1;
+    const gSel = el("input", { type: "number", min: 2, max: 12, value: g, class: "small" });
+    const wrap = el("div", { class: "coefs" });
+    let cells = [];
+    const sup = (k) => String(k).split("").map((c) => "\u2070\xB9\xB2\xB3\u2074\u2075\u2076\u2077\u2078\u2079"[+c]).join("");
+    const build = () => {
+      const old = cells.map((c) => c.value);
+      wrap.innerHTML = "";
+      cells = [];
+      for (let k = 0; k <= g; k++) {
+        const p = g - k;
+        const c = cell(old[k] !== void 0 && old.length === g + 1 ? old[k] : inp.def.length === g + 1 ? inp.def[k] : 0);
+        cells.push(c);
+        wrap.append(el("div", { class: "coef" }, el("span", {}, "x" + (p === 0 ? "\u2070" : p === 1 ? "" : sup(p))), c));
+      }
+    };
+    gSel.addEventListener("change", () => {
+      g = Math.max(2, Math.min(12, +gSel.value || 2));
+      gSel.value = g;
+      build();
+    });
+    build();
+    box.append(el("label", {}, inp.label), el("div", { class: "row" }, el("span", { class: "chip" }, "Grado"), gSel), wrap);
+    return { node: box, read() {
+      return cells.map((c, k) => {
+        const v = parseNum(c.value);
+        if (!Number.isFinite(v)) throw new Error("Coeficiente no v\xE1lido en x^" + (g - k) + ".");
+        return v;
+      });
+    } };
+  }
+  function buildForm(method) {
+    const form = el("form", { class: "form", novalidate: true });
+    const fields = {};
+    method.inputs.forEach((inp) => {
+      let f;
+      if (inp.type === "fx") f = mathField(inp);
+      else if (inp.type === "num" || inp.type === "int") f = numField({ ...inp, int: inp.type === "int" });
+      else if (inp.type === "sistema") f = sistemaField(inp);
+      else if (inp.type === "datos") f = datosField(inp);
+      else if (inp.type === "datosMulti") f = datosMultiField(inp);
+      else if (inp.type === "coefs") f = coefsField(inp);
+      fields[inp.k] = f;
+      form.append(f.node);
+    });
+    const read = () => {
+      const v = {};
+      for (const [k, f] of Object.entries(fields)) v[k] = f.read();
+      method.inputs.forEach((inp) => {
+        if (inp.gen && v[inp.gen]) {
+          const g = compileFx(v[inp.gen]);
+          const xs = v[inp.k].map((r) => r[0]);
+          const ys = xs.map(g);
+          if (!ys.every(Number.isFinite)) throw new Error("f(x) no est\xE1 definida en alguno de los Xi.");
+          fields[inp.k].fill(1, ys);
+          v[inp.k] = xs.map((x, i) => [x, ys[i]]);
+          if (v.xp != null) v.real = g(v.xp);
+        }
+      });
+      return v;
+    };
+    return { form, read };
+  }
+  var charts = [];
+  function destroyCharts() {
+    charts.forEach((c) => c.destroy());
+    charts = [];
+  }
+  var PALETTE = ["#38bdf8", "#a78bfa", "#34d399", "#f472b6", "#fb923c"];
+  function drawChart(spec, host) {
+    const canvas = el("canvas");
+    host.append(el("div", { class: "chartbox" }, el("h3", {}, spec.title), el("div", { class: "chartwrap" }, canvas)));
+    let ci = 0;
+    const datasets = spec.series.map((s) => {
+      let color = s.muted ? "#94a3b8" : s.accent ? "#f59e0b" : s.label === "Ra\xEDz" ? "#22c55e" : PALETTE[ci++ % PALETTE.length];
+      return {
+        label: s.label,
+        data: s.points,
+        showLine: !!s.line,
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: s.thin ? 1.4 : 2,
+        borderDash: s.dash ? [6, 5] : [],
+        pointRadius: s.line ? s.thin ? 0 : 0 : s.big ? 6 : 4,
+        pointHoverRadius: 6,
+        tension: 0,
+        spanGaps: false
+      };
+    });
+    const c = new Chart(canvas, {
+      type: "scatter",
+      data: { datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        parsing: false,
+        normalized: true,
+        scales: {
+          x: { type: "linear", title: { display: !!spec.xlabel, text: spec.xlabel || "" }, grid: { color: "#26334a" } },
+          y: { type: "linear", title: { display: !!spec.ylabel, text: spec.ylabel || "" }, grid: { color: "#26334a" } }
+        },
+        plugins: { legend: { labels: { usePointStyle: true, boxWidth: 8 } } }
+      }
+    });
+    charts.push(c);
+  }
+  function tsv(t) {
+    return [t.cols.join("	"), ...t.rows.map((r) => r.map((c) => c == null ? "" : typeof c === "number" ? String(c) : typeof c === "object" && "pct" in c ? String(c.pct) : c).join("	"))].join("\n");
+  }
+  function drawTable(t) {
+    const table = el("table", { class: "res" + (t.compact ? " compact" : "") });
+    table.append(el("thead", {}, el("tr", {}, ...t.cols.map((c) => el("th", {}, c)))));
+    const tb = el("tbody");
+    t.rows.forEach((r, i) => tb.append(el("tr", { class: i === t.last ? "last" : "" }, ...r.map((c, j) => el("td", { class: typeof c === "string" && c === "fin" ? "fin" : j === 0 && t.compact ? "idx" : "" }, fmt(c))))));
+    if (t.total) tb.append(el("tr", { class: "total" }, ...t.total.map((c) => el("td", {}, c == null ? "" : fmt(c)))));
+    table.append(tb);
+    const copy = el("button", { type: "button", class: "ghost", onclick: async (e) => {
+      try {
+        await navigator.clipboard.writeText(tsv(t));
+        e.target.textContent = "Copiado \u2713";
+      } catch (_) {
+        e.target.textContent = "No se pudo copiar";
+      }
+      setTimeout(() => e.target.textContent = "Copiar para Excel", 1600);
+    } }, "Copiar para Excel");
+    return el("section", { class: "tablebox" }, el("div", { class: "thead" }, el("h3", {}, t.title), copy), el("div", { class: "scroll" }, table));
+  }
+  function renderResult(res, host) {
+    destroyCharts();
+    host.innerHTML = "";
+    const status = res.converged === false ? el("div", { class: "banner warn" }, "Atenci\xF3n: el m\xE9todo no termin\xF3 con el error pedido. Revisa las notas.") : null;
+    if (status) host.append(status);
+    const cards = el("div", { class: "summary" });
+    res.summary.forEach(([k, v]) => cards.append(el("div", { class: "card" + (k === "Ra\xEDz aproximada" ? " key" : "") }, el("span", {}, k), el("b", {}, fmt(v)))));
+    host.append(el("h2", {}, "Resultado"), cards);
+    if (res.notes && res.notes.length) host.append(el("ul", { class: "notes" }, ...res.notes.map((n) => el("li", {}, n))));
+    res.tables.forEach((t) => host.append(drawTable(t)));
+    const chartHost = el("div", { class: "charts" });
+    host.append(chartHost);
+    res.charts.forEach((c) => drawChart(c, chartHost));
+  }
+
+  // ../metodos-numericos/js/numerics/raices.js
+  var MAXIT_DEFAULT = 100;
+  function curva(f, a, b, n = 240) {
+    const pts = [];
+    for (let k = 0; k <= n; k++) {
+      const x = a + (b - a) * k / n;
+      const y = f(x);
+      pts.push({ x, y: Number.isFinite(y) ? y : null });
+    }
+    return pts;
+  }
+  function rango(xs, margen = 0.15) {
+    const lo = Math.min(...xs), hi = Math.max(...xs);
+    const d = hi - lo || Math.abs(hi) || 1;
+    return [lo - d * margen, hi + d * margen];
+  }
+  function informe(res, iters, raiz, ea, es2) {
+    return [
+      ["N\xB0 de iteraciones", iters],
+      ["Error aproximado", ea == null ? "\u2014" : fmtPct(ea)],
+      ["Error soportado", fmtPct(es2)],
+      ["Ra\xEDz aproximada", raiz]
+    ];
+  }
+  var fmtPct = (v) => ({ pct: v });
+  function bracket(v, formula) {
+    const f = compileFx(v.f);
+    let xl = v.xl, xu = v.xu;
+    const es2 = v.es, maxIt = v.maxit || MAXIT_DEFAULT;
+    if (!(xl < xu)) throw new Error("Se necesita XL < XU.");
+    if (!(f(xl) * f(xu) < 0)) throw new Error("f(XL) y f(XU) deben tener signo opuesto: no hay cambio de signo en el intervalo.");
+    const rows = [];
+    let xrPrev = null, ea = null, fin = false, xr = null;
+    for (let k = 1; k <= maxIt; k++) {
+      const fl = f(xl), fu = f(xu);
+      xr = formula(xl, xu, fl, fu);
+      const fr = f(xr);
+      ea = xrPrev == null ? null : Math.abs((xr - xrPrev) / xr) * 100;
+      fin = ea != null && (formula.estricto ? ea < es2 : ea <= es2);
+      rows.push([k, xl, xu, fl, fu, xr, fr, ea, fin ? "fin" : ""]);
+      if (fin || fr === 0) {
+        fin = true;
+        break;
+      }
+      const p = fl * fr;
+      const nxl = p > 0 ? xr : xl, nxu = p < 0 ? xr : xu;
+      xl = nxl;
+      xu = nxu;
+      xrPrev = xr;
+    }
+    const a0 = v.xl, b0 = v.xu;
+    const [lo, hi] = [a0 - (b0 - a0) * 0.1, b0 + (b0 - a0) * 0.1];
+    return {
+      summary: informe(null, rows.length, xr, ea, es2),
+      converged: fin,
+      tables: [{
+        title: "Tabla de iteraciones",
+        cols: ["No. Iteraci\xF3n", "XL", "XU", "f(XL)", "f(XU)", "XR", "f(XR)", "Ea (%)", "Es (%)"],
+        rows,
+        last: rows.length - 1
+      }],
+      charts: [{
+        title: "f(x) y aproximaciones de la ra\xEDz",
+        series: [
+          { label: "f(x)", points: curva(f, lo, hi), line: true },
+          { label: "Eje x", points: [{ x: lo, y: 0 }, { x: hi, y: 0 }], line: true, dash: true, muted: true },
+          { label: "XR por iteraci\xF3n", points: rows.map((r) => ({ x: r[5], y: 0 })), line: false },
+          { label: "Ra\xEDz", points: [{ x: xr, y: 0 }], line: false, big: true }
+        ]
+      }],
+      notes: fin ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."]
+    };
+  }
+  function biseccion(v) {
+    return bracket(v, (xl, xu) => (xl + xu) / 2);
+  }
+  function falsaPosicion(v) {
+    const fp = (xl, xu, fl, fu) => xu - fu * (xl - xu) / (fl - fu);
+    fp.estricto = true;
+    return bracket(v, fp);
+  }
+  function puntoFijo(v) {
+    const g = compileFx(v.g);
+    const f = v.f && v.f.trim() ? compileFx(v.f) : null;
+    const es2 = v.es, maxIt = v.maxit || MAXIT_DEFAULT;
+    const rows = [];
+    let x = v.x0, ea = null, fin = false, xn = x, diverge = false;
+    for (let k = 0; k <= maxIt; k++) {
+      const gx = g(x);
+      xn = gx;
+      if (!Number.isFinite(gx)) {
+        diverge = true;
+        rows.push([k, x, xn, gx, null, "diverge"]);
+        break;
+      }
+      ea = k === 0 ? null : Math.abs((xn - x) / xn) * 100;
+      fin = ea != null && ea <= es2;
+      rows.push([k, x, xn, gx, ea, fin ? "fin" : ""]);
+      if (fin) break;
+      x = xn;
+    }
+    const xs = rows.map((r) => r[1]).filter(Number.isFinite);
+    const [lo, hi] = rango([...xs, xn].filter(Number.isFinite));
+    const web = [{ x: rows[0][1], y: rows[0][1] }];
+    rows.forEach((r) => {
+      if (Number.isFinite(r[3])) {
+        web.push({ x: r[1], y: r[3] });
+        web.push({ x: r[3], y: r[3] });
+      }
+    });
+    const series = [
+      { label: "g(x)", points: curva(g, lo, hi), line: true },
+      { label: "y = x", points: [{ x: lo, y: lo }, { x: hi, y: hi }], line: true, dash: true, muted: true },
+      { label: "Iteraciones", points: web, line: true, thin: true, accent: true }
+    ];
+    if (f) series.unshift({ label: "f(x)", points: curva(f, lo, hi), line: true });
+    const lastRow = rows[rows.length - 1];
+    return {
+      summary: informe(null, lastRow[0], lastRow[2], ea, es2),
+      converged: fin,
+      tables: [{
+        title: "Tabla de iteraciones",
+        cols: ["No. Iteraci\xF3n", "Xi", "Xi+1", "g(xi)", "Ea (%)", "Es (%)"],
+        rows,
+        last: rows.length - 1
+      }],
+      charts: [{ title: "Punto fijo: g(x) contra y = x", series }],
+      notes: diverge ? ["El m\xE9todo diverge o sale del dominio de g(x). Prueba otro despeje g(x) o cambia x\u2080."] : fin ? [] : ["No alcanz\xF3 el error soportado: el m\xE9todo puede no converger con este g(x)."]
+    };
+  }
+  function newtonRaphson(v) {
+    const f = compileFx(v.f);
+    const df = v.df && v.df.trim() ? compileFx(v.df) : derivativeOf(f);
+    const es2 = v.es, maxIt = v.maxit || MAXIT_DEFAULT;
+    const rows = [];
+    let x = v.x0, ea = null, fin = false, xn = x, prev = null, err = null;
+    for (let k = 0; k < maxIt; k++) {
+      const fx2 = f(x), dfx = df(x);
+      if (dfx === 0 || !Number.isFinite(dfx)) {
+        err = "f'(x) = 0 o no definida en x = " + x + ".";
+        break;
+      }
+      xn = x - fx2 / dfx;
+      ea = k === 0 ? null : Math.abs((xn - prev) / xn) * 100;
+      fin = ea != null && ea < es2;
+      rows.push([k, x, fx2, dfx, xn, ea, fin ? "fin" : ""]);
+      if (fin) break;
+      prev = xn;
+      x = xn;
+    }
+    if (!rows.length) throw new Error(err || "No se pudo iterar.");
+    const xs = rows.map((r) => r[1]).concat([xn]);
+    const [lo, hi] = rango(xs.filter(Number.isFinite));
+    return {
+      summary: informe(null, rows[rows.length - 1][0], xn, ea, es2),
+      converged: fin,
+      tables: [{ title: "Tabla de iteraciones", cols: ["No. Iteraci\xF3n", "Xi", "f(x)", "f'(x)", "Xi+1", "Ea (%)", "Es (%)"], rows, last: rows.length - 1 }],
+      charts: [{
+        title: "f(x) y puntos de Newton-Raphson",
+        series: [
+          { label: "f(x)", points: curva(f, lo, hi), line: true },
+          { label: "Eje x", points: [{ x: lo, y: 0 }, { x: hi, y: 0 }], line: true, dash: true, muted: true },
+          { label: "Xi", points: rows.map((r) => ({ x: r[1], y: r[2] })), line: false },
+          { label: "Ra\xEDz", points: [{ x: xn, y: 0 }], line: false, big: true }
+        ]
+      }],
+      notes: [...v.df && v.df.trim() ? [] : ["f'(x) calculada autom\xE1ticamente: " + df.expr], ...err ? [err] : [], ...fin || err ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."]]
+    };
+  }
+  function secante(v) {
+    const f = compileFx(v.f);
+    const es2 = v.es, maxIt = v.maxit || MAXIT_DEFAULT;
+    const rows = [];
+    let a = v.x0, b = v.x1, ea = null, fin = false, xn = b, prev = null, err = null;
+    for (let k = 1; k <= maxIt; k++) {
+      const fa = f(a), fb = f(b);
+      if (fa === fb) {
+        err = "f(xi-1) = f(xi): divisi\xF3n entre cero.";
+        break;
+      }
+      xn = b - fb * (a - b) / (fa - fb);
+      ea = prev == null ? null : Math.abs((xn - prev) / xn) * 100;
+      fin = ea != null && ea < es2;
+      rows.push([k, a, b, fa, fb, xn, ea, fin ? "fin" : ""]);
+      if (fin) break;
+      prev = xn;
+      a = b;
+      b = xn;
+    }
+    if (!rows.length) throw new Error(err || "No se pudo iterar.");
+    const xs = rows.flatMap((r) => [r[1], r[2]]).concat([xn]).filter(Number.isFinite);
+    const [lo, hi] = rango(xs);
+    return {
+      summary: informe(null, rows.length, xn, ea, es2),
+      converged: fin,
+      tables: [{ title: "Tabla de iteraciones", cols: ["No. Iteraci\xF3n", "Xi-1", "Xi", "f(xi-1)", "f(xi)", "Xi+1", "Ea (%)", "Es (%)"], rows, last: rows.length - 1 }],
+      charts: [{
+        title: "f(x) y aproximaciones de la secante",
+        series: [
+          { label: "f(x)", points: curva(f, lo, hi), line: true },
+          { label: "Eje x", points: [{ x: lo, y: 0 }, { x: hi, y: 0 }], line: true, dash: true, muted: true },
+          { label: "Xi+1", points: rows.map((r) => ({ x: r[5], y: 0 })), line: false },
+          { label: "Ra\xEDz", points: [{ x: xn, y: 0 }], line: false, big: true }
+        ]
+      }],
+      notes: [...err ? [err] : [], ...fin || err ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."]]
+    };
+  }
+  function muller(v) {
+    const f = compileFx(v.f);
+    const es2 = v.es, maxIt = v.maxit || MAXIT_DEFAULT;
+    const rows = [];
+    let x0 = v.x0, x1 = v.x1, x2 = v.x2, ea = null, fin = false, x3 = x2, err = null;
+    for (let k = 1; k <= maxIt; k++) {
+      const f0 = f(x0), f1 = f(x1), f2 = f(x2);
+      const h0 = x1 - x0, h1 = x2 - x1;
+      const d0 = (f1 - f0) / h0, d1 = (f2 - f1) / h1;
+      const a = (d1 - d0) / (h1 + h0), b = a * h1 + d1, c = f2;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) {
+        rows.push([k, x0, x1, x2, f0, f1, f2, h0, h1, d0, d1, a, b, c, "Ra\xEDz Im.", null, ""]);
+        err = "Ra\xEDz imaginaria: el discriminante es negativo en la iteraci\xF3n " + k + ". Esta versi\xF3n trabaja solo con ra\xEDces reales (como la hoja de Excel).";
+        break;
+      }
+      const rad = Math.sqrt(disc);
+      x3 = b > 0 ? x2 + -2 * c / (b + rad) : x2 + -2 * c / (b - rad);
+      ea = Math.abs((x3 - x2) / x3) * 100;
+      fin = k > 1 && ea < es2;
+      rows.push([k, x0, x1, x2, f0, f1, f2, h0, h1, d0, d1, a, b, c, rad, x3, ea, fin ? "fin" : ""]);
+      if (fin) break;
+      x0 = x1;
+      x1 = x2;
+      x2 = x3;
+    }
+    const cols = ["No. Ite.", "X0", "X1", "X2", "f(X0)", "f(X1)", "f(X2)", "h0", "h1", "\u03B40", "\u03B41", "a", "b", "c", "\u221A(b\xB2\u22124ac)", "X3", "Ea (%)", "Es (%)"];
+    rows.forEach((r) => {
+      while (r.length < cols.length - 1) r.push(null);
+    });
+    const xs = rows.flatMap((r) => [r[1], r[2], r[3]]).filter(Number.isFinite);
+    const [lo, hi] = rango(xs.concat([x3]).filter(Number.isFinite));
+    return {
+      summary: informe(null, rows.length, x3, ea, es2),
+      converged: fin,
+      tables: [{ title: "Tabla de iteraciones", cols, rows: rows.map((r) => r.length === cols.length ? r : [...r, ""]), last: rows.length - 1 }],
+      charts: [{
+        title: "f(x) y ra\xEDz de M\xFCller",
+        series: [
+          { label: "f(x)", points: curva(f, lo, hi), line: true },
+          { label: "Eje x", points: [{ x: lo, y: 0 }, { x: hi, y: 0 }], line: true, dash: true, muted: true },
+          { label: "X3 por iteraci\xF3n", points: rows.filter((r) => Number.isFinite(r[15])).map((r) => ({ x: r[15], y: 0 })), line: false },
+          { label: "Ra\xEDz", points: [{ x: x3, y: 0 }], line: false, big: true }
+        ]
+      }],
+      notes: [...err ? [err] : [], ...fin || err ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."]]
+    };
+  }
+  function bairstow(v) {
+    let a = v.coef.slice();
+    const es2 = v.es, maxIt = v.maxit || MAXIT_DEFAULT;
+    if (a.length < 3) throw new Error("El polinomio debe ser al menos de grado 2.");
+    if (a[0] === 0) throw new Error("El coeficiente principal no puede ser 0.");
+    const tables = [], notes = [], raices = [];
+    const original = a.slice();
+    let pasada = 0;
+    const cuad = (r, s) => {
+      const d = r * r + 4 * s;
+      return d >= 0 ? [[(r + Math.sqrt(d)) / 2, 0], [(r - Math.sqrt(d)) / 2, 0]] : [[r / 2, Math.sqrt(-d) / 2], [r / 2, -Math.sqrt(-d) / 2]];
+    };
+    let converged = true;
+    while (a.length - 1 > 2) {
+      pasada++;
+      const n = a.length - 1;
+      const A = a.slice().reverse();
+      let r = v.r0, s = v.s0;
+      const rows = [];
+      let fin = false, B, C;
+      for (let k = 1; k <= maxIt; k++) {
+        B = new Array(n + 1).fill(0);
+        C = new Array(n + 1).fill(0);
+        B[n] = A[n];
+        B[n - 1] = A[n - 1] + r * B[n];
+        for (let i = n - 2; i >= 0; i--) B[i] = A[i] + r * B[i + 1] + s * B[i + 2];
+        C[n] = B[n];
+        C[n - 1] = B[n - 1] + r * C[n];
+        for (let i = n - 2; i >= 1; i--) C[i] = B[i] + r * C[i + 1] + s * C[i + 2];
+        const det = C[2] * C[2] - C[3] * C[1];
+        if (det === 0) {
+          notes.push("Determinante cero en la pasada " + pasada + ": cambia r\u2080 y s\u2080.");
+          converged = false;
+          break;
+        }
+        const dr = (-B[1] * C[2] + B[0] * C[3]) / det;
+        const ds = (-B[0] * C[2] + B[1] * C[1]) / det;
+        const rn = r + dr, sn = s + ds;
+        const ear = Math.abs(dr / rn) * 100, eas = Math.abs(ds / sn) * 100;
+        fin = ear < es2 && eas < es2;
+        rows.push([k, r, s, B[1], B[0], C[1], C[2], C[3], dr, ds, ear, eas, fin ? "fin" : ""]);
+        r = rn;
+        s = sn;
+        if (fin) break;
+      }
+      if (!rows.length) break;
+      if (!fin) {
+        converged = false;
+        notes.push("La pasada " + pasada + " no alcanz\xF3 el error soportado.");
+      }
+      const q = B.slice(2).reverse();
+      tables.push({
+        title: `Pasada ${pasada} \u2014 factor x\xB2 \u2212 (${fmtN(r)})x \u2212 (${fmtN(s)}) \xB7 grado ${n}`,
+        cols: ["No. Ite.", "r", "s", "b1", "b0", "c1", "c2", "c3", "\u0394r", "\u0394s", "Ea,r (%)", "Ea,s (%)", "Es (%)"],
+        rows,
+        last: rows.length - 1
+      });
+      cuad(r, s).forEach((z) => raices.push(z));
+      a = q;
+    }
+    if (a.length === 3) {
+      const [c2, c1, c0] = a;
+      const d = c1 * c1 - 4 * c2 * c0;
+      if (d >= 0) {
+        raices.push([(-c1 + Math.sqrt(d)) / (2 * c2), 0], [(-c1 - Math.sqrt(d)) / (2 * c2), 0]);
+      } else raices.push([-c1 / (2 * c2), Math.sqrt(-d) / (2 * c2)], [-c1 / (2 * c2), -Math.sqrt(-d) / (2 * c2)]);
+    } else if (a.length === 2) raices.push([-a[1] / a[0], 0]);
+    const rootRows = raices.map((z, k) => [k + 1, z[0], z[1], z[1] === 0 ? "real" : "compleja"]);
+    const poly = (x) => original.reduce((acc, c) => acc * x + c, 0);
+    const reales = raices.filter((z) => z[1] === 0).map((z) => z[0]);
+    const [lo, hi] = rango(reales.length ? reales : [-1, 1], 0.4);
+    return {
+      summary: [["Grado", original.length - 1], ["Ra\xEDces halladas", raices.length], ["Error soportado", fmtPct(es2)]],
+      converged,
+      tables: [
+        ...tables,
+        { title: "Ra\xEDces del polinomio", cols: ["#", "Parte real", "Parte imaginaria", "Tipo"], rows: rootRows, last: -1 }
+      ],
+      charts: [{
+        title: "Polinomio y ra\xEDces reales",
+        series: [
+          { label: "P(x)", points: curva(poly, lo, hi), line: true },
+          { label: "Eje x", points: [{ x: lo, y: 0 }, { x: hi, y: 0 }], line: true, dash: true, muted: true },
+          { label: "Ra\xEDces reales", points: reales.map((x) => ({ x, y: 0 })), line: false, big: true }
+        ]
+      }],
+      notes
+    };
+  }
+  var fmtN = (x) => (Math.round(x * 1e6) / 1e6).toString();
+
+  // ../metodos-numericos/js/numerics/sistemas.js
+  var sub = (n) => "X" + String(n).split("").map((c) => "\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089"[+c]).join("");
+  function matTable(title, M, colLabels, rowLabel = "i") {
+    const n = M[0].length;
+    const cols = [rowLabel, ...colLabels || Array.from({ length: n }, (_, j) => String(j + 1))];
+    return { title, cols, rows: M.map((r, i) => [i + 1, ...r]), last: -1, compact: true };
+  }
+  function matVec(A, x) {
+    return A.map((r) => r.reduce((s, a, j) => s + a * x[j], 0));
+  }
+  function resolverGauss(A, b) {
+    const n = b.length;
+    const M = A.map((r, i) => [...r, b[i]]);
+    for (let k = 0; k < n; k++) {
+      let p = k;
+      for (let i = k + 1; i < n; i++) if (Math.abs(M[i][k]) > Math.abs(M[p][k])) p = i;
+      if (Math.abs(M[p][k]) < 1e-14) throw new Error("El sistema es singular.");
+      [M[k], M[p]] = [M[p], M[k]];
+      for (let i = k + 1; i < n; i++) {
+        const f = M[i][k] / M[k][k];
+        for (let j = k; j <= n; j++) M[i][j] -= f * M[k][j];
+      }
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) {
+      let s = M[i][n];
+      for (let j = i + 1; j < n; j++) s -= M[i][j] * x[j];
+      x[i] = s / M[i][i];
+    }
+    return x;
+  }
+  function resultados(x, extra = []) {
+    return [...x.map((v, i) => [sub(i + 1), v]), ...extra];
+  }
+  function verificacion(A, x, b) {
+    const ax = matVec(A, x);
+    const rows = ax.map((v, i) => [i + 1, v, b[i], Math.abs(v - b[i])]);
+    return { title: "Comprobaci\xF3n: A\xB7X contra B", cols: ["Fila", "A\xB7X", "B", "|A\xB7X \u2212 B|"], rows, last: -1, compact: true };
+  }
+  function gaussSeidel(v) {
+    const { A, b, x0, es: es2 } = v;
+    const n = b.length, maxIt = v.maxit || 100;
+    for (let i = 0; i < n; i++) if (A[i][i] === 0) throw new Error("Hay un cero en la diagonal principal (fila " + (i + 1) + "). Reordena las ecuaciones.");
+    const dominante = A.every((r, i) => Math.abs(r[i]) >= r.reduce((s, a, j) => j === i ? s : s + Math.abs(a), 0));
+    let x = x0.slice();
+    const rows = [{ k: 0, x: x.slice(), ea: null }];
+    let fin = false;
+    for (let k = 1; k <= maxIt; k++) {
+      const old = x.slice(), ea = [];
+      for (let i = 0; i < n; i++) {
+        let s = b[i];
+        for (let j = 0; j < n; j++) if (j !== i) s -= A[i][j] * x[j];
+        const nv = s / A[i][i];
+        ea.push(nv === 0 ? old[i] === 0 ? 0 : 100 : Math.abs((nv - old[i]) / nv) * 100);
+        x[i] = nv;
+      }
+      fin = ea.every((e) => e <= es2);
+      rows.push({ k, x: x.slice(), ea, fin });
+      if (fin || !x.every(Number.isFinite)) break;
+    }
+    const cols = ["No. Ite.", ...x.map((_, i) => sub(i + 1)), ...x.map((_, i) => `Ea${i + 1} (%)`), "Es (%)"];
+    const trows = rows.map((r) => [r.k, ...r.x, ...r.ea || x.map(() => null), r.fin ? "fin" : ""]);
+    const last = rows.length - 1;
+    const ult = rows[last];
+    const series = x.map((_, i) => ({ label: sub(i + 1), points: rows.map((r) => ({ x: r.k, y: r.x[i] })), line: true }));
+    return {
+      summary: [["N\xB0 de iteraciones", last], ["Error soportado", { pct: es2 }], ...resultados(ult.x)],
+      converged: fin,
+      tables: [{ title: "Tabla de iteraciones", cols, rows: trows, last }, verificacion(A, ult.x, b)],
+      charts: [{ title: "Convergencia de las inc\xF3gnitas", series, xlabel: "Iteraci\xF3n" }],
+      notes: [...dominante ? [] : ["La matriz no es diagonalmente dominante: la convergencia no est\xE1 garantizada."], ...fin ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."]]
+    };
+  }
+  function descomposicionLU(v) {
+    const { A, b } = v;
+    const n = b.length;
+    const L = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_2, j) => i === j ? 1 : 0));
+    const U = Array.from({ length: n }, () => new Array(n).fill(0));
+    for (let k = 0; k < n; k++) {
+      for (let j = k; j < n; j++) {
+        let s = A[k][j];
+        for (let p = 0; p < k; p++) s -= L[k][p] * U[p][j];
+        U[k][j] = s;
+      }
+      if (Math.abs(U[k][k]) < 1e-14) throw new Error("Pivote cero en la fila " + (k + 1) + ": esta descomposici\xF3n sin pivoteo no se puede hacer. Reordena las ecuaciones.");
+      for (let i = k + 1; i < n; i++) {
+        let s = A[i][k];
+        for (let p = 0; p < k; p++) s -= L[i][p] * U[p][k];
+        L[i][k] = s / U[k][k];
+      }
+    }
+    const d = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      let s = b[i];
+      for (let j = 0; j < i; j++) s -= L[i][j] * d[j];
+      d[i] = s;
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) {
+      let s = d[i];
+      for (let j = i + 1; j < n; j++) s -= U[i][j] * x[j];
+      x[i] = s / U[i][i];
+    }
+    const labels = Array.from({ length: n }, (_, j) => String(j + 1));
+    return {
+      summary: resultados(x),
+      converged: true,
+      tables: [
+        matTable("L (triangular inferior, diagonal = 1)", L, labels),
+        matTable("U (triangular superior)", U, labels),
+        { title: "Sustituci\xF3n hacia adelante: L\xB7D = B", cols: ["i", "B", "D"], rows: d.map((v2, i) => [i + 1, b[i], v2]), last: -1, compact: true },
+        { title: "Sustituci\xF3n hacia atr\xE1s: U\xB7X = D", cols: ["i", "D", "X"], rows: x.map((v2, i) => [i + 1, d[i], v2]), last: -1, compact: true },
+        verificacion(A, x, b)
+      ],
+      charts: [],
+      notes: []
+    };
+  }
+  function cholesky(v) {
+    const { A, b } = v;
+    const n = b.length;
+    for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) if (Math.abs(A[i][j] - A[j][i]) > 1e-9 * (1 + Math.abs(A[i][j]))) throw new Error("La matriz A debe ser sim\xE9trica (falla A[" + (i + 1) + "][" + (j + 1) + "] \u2260 A[" + (j + 1) + "][" + (i + 1) + "]).");
+    const L = Array.from({ length: n }, () => new Array(n).fill(0));
+    for (let k = 0; k < n; k++) {
+      for (let i = 0; i < k; i++) {
+        let s2 = A[k][i];
+        for (let j = 0; j < i; j++) s2 -= L[i][j] * L[k][j];
+        L[k][i] = s2 / L[i][i];
+      }
+      let s = A[k][k];
+      for (let j = 0; j < k; j++) s -= L[k][j] * L[k][j];
+      if (s <= 0) throw new Error("La matriz no es definida positiva (ra\xEDz de un n\xFAmero \u2264 0 en la fila " + (k + 1) + ").");
+      L[k][k] = Math.sqrt(s);
+    }
+    const LT = L[0].map((_, j) => L.map((r) => r[j]));
+    const d = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      let s = b[i];
+      for (let j = 0; j < i; j++) s -= L[i][j] * d[j];
+      d[i] = s / L[i][i];
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) {
+      let s = d[i];
+      for (let j = i + 1; j < n; j++) s -= LT[i][j] * x[j];
+      x[i] = s / LT[i][i];
+    }
+    const labels = Array.from({ length: n }, (_, j) => String(j + 1));
+    return {
+      summary: resultados(x),
+      converged: true,
+      tables: [
+        matTable("L", L, labels),
+        matTable("L\u1D40", LT, labels),
+        { title: "Sustituci\xF3n hacia adelante: L\xB7D = B", cols: ["i", "B", "D"], rows: d.map((v2, i) => [i + 1, b[i], v2]), last: -1, compact: true },
+        { title: "Sustituci\xF3n hacia atr\xE1s: L\u1D40\xB7X = D", cols: ["i", "D", "X"], rows: x.map((v2, i) => [i + 1, d[i], v2]), last: -1, compact: true },
+        verificacion(A, x, b)
+      ],
+      charts: [],
+      notes: []
+    };
+  }
+  function thomas(v) {
+    const { A, b } = v;
+    const n = b.length;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (Math.abs(i - j) > 1 && A[i][j] !== 0) throw new Error("La matriz no es tridiagonal: A[" + (i + 1) + "][" + (j + 1) + "] debe ser 0.");
+    const e = new Array(n).fill(0), f = new Array(n).fill(0), g = new Array(n).fill(0), r = b.slice();
+    for (let i = 0; i < n; i++) {
+      f[i] = A[i][i];
+      if (i > 0) e[i] = A[i][i - 1];
+      if (i < n - 1) g[i] = A[i][i + 1];
+    }
+    const e0 = e.slice(), f0 = f.slice();
+    for (let k = 1; k < n; k++) {
+      if (f[k - 1] === 0) throw new Error("Pivote cero en la fila " + k + ".");
+      e[k] = e[k] / f[k - 1];
+      f[k] = f[k] - e[k] * g[k - 1];
+    }
+    const d = r.slice();
+    for (let k = 1; k < n; k++) d[k] = d[k] - e[k] * d[k - 1];
+    const x = new Array(n).fill(0);
+    x[n - 1] = d[n - 1] / f[n - 1];
+    for (let k = n - 2; k >= 0; k--) x[k] = (d[k] - g[k] * x[k + 1]) / f[k];
+    const L = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_2, j) => i === j ? 1 : j === i - 1 ? e[i] : 0));
+    const U = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_2, j) => i === j ? f[i] : j === i + 1 ? g[i] : 0));
+    const labels = Array.from({ length: n }, (_, j) => String(j + 1));
+    return {
+      summary: resultados(x),
+      converged: true,
+      tables: [
+        { title: "Vectores de la matriz tridiagonal", cols: ["i", "e (subdiagonal)", "f (diagonal)", "g (superdiagonal)", "B"], rows: e0.map((_, i) => [i + 1, i ? e0[i] : null, f0[i], i < n - 1 ? g[i] : null, b[i]]), last: -1, compact: true },
+        matTable("L", L, labels),
+        matTable("U", U, labels),
+        { title: "Sustituci\xF3n hacia adelante: L\xB7D = B", cols: ["i", "B", "D"], rows: d.map((v2, i) => [i + 1, b[i], v2]), last: -1, compact: true },
+        { title: "Sustituci\xF3n hacia atr\xE1s: U\xB7X = D", cols: ["i", "D", "X"], rows: x.map((v2, i) => [i + 1, d[i], v2]), last: -1, compact: true },
+        verificacion(A, x, b)
+      ],
+      charts: [],
+      notes: []
+    };
+  }
+
+  // ../metodos-numericos/js/numerics/ajuste.js
+  var sum = (a) => a.reduce((s, v) => s + v, 0);
+  var sub2 = (n) => String(n).split("").map((c) => "\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089"[+c]).join("");
+  function estadistica(y, yhat, parametros) {
+    const n = y.length, ym = sum(y) / n;
+    const St = sum(y.map((v) => (v - ym) ** 2));
+    const Sr = sum(y.map((v, i) => (v - yhat[i]) ** 2));
+    const gl = n - parametros;
+    const Sy = n > 1 ? Math.sqrt(St / (n - 1)) : NaN;
+    const Syx = gl > 0 ? Math.sqrt(Sr / gl) : NaN;
+    const r2 = St === 0 ? NaN : (St - Sr) / St;
+    return { n, ym, St, Sr, Sy, Syx, r2, r: Math.sqrt(Math.max(r2, 0)) };
+  }
+  function resumenEstadistica(e) {
+    return [
+      ["n", e.n],
+      ["\u0232", e.ym],
+      ["St = \u03A3(yi \u2212 \u0232)\xB2", e.St],
+      ["Sr", e.Sr],
+      ["Sy", e.Sy],
+      ["Sy/x", e.Syx],
+      ["Criterio", e.Syx < e.Sy ? "Es adecuado (Sy/x < Sy)" : "No es adecuado (Sy/x \u2265 Sy)"],
+      ["r\xB2", e.r2],
+      ["r", e.r]
+    ];
+  }
+  function regresionLineal(v) {
+    const { x, y } = v;
+    const n = x.length;
+    if (n < 2) throw new Error("Se necesitan al menos 2 puntos.");
+    const sx = sum(x), sy = sum(y), sxx = sum(x.map((a) => a * a)), sxy = sum(x.map((a, i) => a * y[i]));
+    const den = n * sxx - sx * sx;
+    if (den === 0) throw new Error("Todos los valores de x son iguales.");
+    const a1 = (n * sxy - sx * sy) / den, a0 = sy / n - a1 * sx / n;
+    const yhat = x.map((a) => a0 + a1 * a);
+    const e = estadistica(y, yhat, 2);
+    const rows = x.map((a, i) => [i + 1, a, y[i], (y[i] - e.ym) ** 2, (y[i] - a0 - a1 * a) ** 2]);
+    const lo = Math.min(...x), hi = Math.max(...x), d = (hi - lo) * 0.05;
+    return {
+      summary: [["a0", a0], ["a1", a1], ["Ecuaci\xF3n", `y = ${r6(a0)} ${a1 < 0 ? "\u2212" : "+"} ${r6(Math.abs(a1))}\xB7x`], ["x\u0304", sx / n], ["\u03A3xi", sx], ["\u03A3yi", sy], ["\u03A3xi\xB2", sxx], ["\u03A3xi\xB7yi", sxy], ...resumenEstadistica(e)],
+      converged: true,
+      tables: [{ title: "Datos y sumas", cols: ["n", "Xi", "Yi", "(Yi \u2212 \u0232)\xB2", "(yi \u2212 a0 \u2212 a1\xB7xi)\xB2"], rows, last: -1, compact: true, total: ["\u03A3", sx, sy, e.St, e.Sr] }],
+      charts: [{
+        title: "Datos y recta de regresi\xF3n",
+        series: [
+          { label: "Datos", points: x.map((a, i) => ({ x: a, y: y[i] })), line: false, big: true },
+          { label: "Recta", points: [{ x: lo - d, y: a0 + a1 * (lo - d) }, { x: hi + d, y: a0 + a1 * (hi + d) }], line: true }
+        ]
+      }],
+      notes: ["Sy se calcula como \u221A(St/(n\u22121))."]
+    };
+  }
+  function regresionPolinomial(v) {
+    const { x, y, m } = v;
+    const n = x.length;
+    if (n < m + 1) throw new Error(`Para grado ${m} se necesitan al menos ${m + 1} puntos.`);
+    const N = m + 1;
+    const A = Array.from({ length: N }, (_, i) => Array.from({ length: N }, (_2, j) => sum(x.map((a2) => a2 ** (i + j)))));
+    const B = Array.from({ length: N }, (_, i) => sum(x.map((a2, k) => a2 ** i * y[k])));
+    const a = resolverGauss(A, B);
+    const p = (t) => a.reduce((s, c, i) => s + c * t ** i, 0);
+    const yhat = x.map(p);
+    const e = estadistica(y, yhat, N);
+    const rows = x.map((t, i) => [i + 1, t, y[i], yhat[i], (y[i] - e.ym) ** 2, (y[i] - yhat[i]) ** 2]);
+    const lo = Math.min(...x), hi = Math.max(...x), d = (hi - lo) * 0.05;
+    const pts = [];
+    for (let k = 0; k <= 200; k++) {
+      const t = lo - d + (hi - lo + 2 * d) * k / 200;
+      pts.push({ x: t, y: p(t) });
+    }
+    return {
+      summary: [...a.map((c, i) => ["a" + sub2(i), c]), ...resumenEstadistica(e)],
+      converged: true,
+      tables: [
+        matTable("Sistema de ecuaciones normales: [A]\xB7{a} = {B}", A.map((r, i) => [...r, B[i]]), [...a.map((_, i) => "a" + sub2(i)), "B"]),
+        { title: "Datos y sumas", cols: ["n", "Xi", "Yi", "\u0177i", "(Yi \u2212 \u0232)\xB2", "(yi \u2212 \u0177i)\xB2"], rows, last: -1, compact: true }
+      ],
+      charts: [{ title: `Datos y polinomio de grado ${m}`, series: [{ label: "Datos", points: x.map((t, i) => ({ x: t, y: y[i] })), line: false, big: true }, { label: "Polinomio", points: pts, line: true }] }],
+      notes: []
+    };
+  }
+  function regresionMultiple(v) {
+    const { X, y } = v;
+    const n = y.length, k = X[0].length;
+    if (n < k + 1) throw new Error(`Se necesitan al menos ${k + 1} puntos.`);
+    const Z = X.map((r) => [1, ...r]);
+    const N = k + 1;
+    const A = Array.from({ length: N }, (_, i) => Array.from({ length: N }, (_2, j) => sum(Z.map((r) => r[i] * r[j]))));
+    const B = Array.from({ length: N }, (_, i) => sum(Z.map((r, q) => r[i] * y[q])));
+    const a = resolverGauss(A, B);
+    const yhat = Z.map((r) => sum(r.map((c, i) => c * a[i])));
+    const e = estadistica(y, yhat, N);
+    const rows = X.map((r, i) => [i + 1, y[i], ...r, yhat[i], (y[i] - e.ym) ** 2, (y[i] - yhat[i]) ** 2]);
+    const cols = ["n", "Y", ...X[0].map((_, i) => "X" + (i + 1)), "\u0177", "(Y \u2212 \u0232)\xB2", "(Y \u2212 \u0177)\xB2"];
+    const eq = "y = " + r6(a[0]) + a.slice(1).map((c, i) => (c < 0 ? " \u2212 " : " + ") + r6(Math.abs(c)) + `\xB7x${i + 1}`).join("");
+    return {
+      summary: [...a.map((c, i) => ["a" + sub2(i), c]), ["Ecuaci\xF3n", eq], ...resumenEstadistica(e)],
+      converged: true,
+      tables: [
+        matTable("Sistema de ecuaciones normales: [A]\xB7{a} = {B}", A.map((r, i) => [...r, B[i]]), [...a.map((_, i) => "a" + sub2(i)), "B"]),
+        { title: "Datos y sumas", cols, rows, last: -1, compact: true }
+      ],
+      charts: [{
+        title: "Valores reales contra valores ajustados",
+        xlabel: "y real",
+        ylabel: "\u0177 ajustado",
+        series: [
+          { label: "Puntos", points: y.map((t, i) => ({ x: t, y: yhat[i] })), line: false, big: true },
+          { label: "Ajuste perfecto", points: [{ x: Math.min(...y), y: Math.min(...y) }, { x: Math.max(...y), y: Math.max(...y) }], line: true, dash: true, muted: true }
+        ]
+      }],
+      notes: []
+    };
+  }
+  function diferenciasDivididas(xs, ys) {
+    const n = xs.length;
+    const T = [ys.slice()];
+    for (let o = 1; o < n; o++) {
+      const prev = T[o - 1], cur = [];
+      for (let i = 0; i < n - o; i++) cur.push((prev[i + 1] - prev[i]) / (xs[i + o] - xs[i]));
+      T.push(cur);
+    }
+    return T;
+  }
+  function newtonInterpolacion(v) {
+    const { x, y, xp, real: real2 } = v;
+    const n = x.length;
+    if (new Set(x).size !== n) throw new Error("Los valores de x no deben repetirse.");
+    const T = diferenciasDivididas(x, y);
+    const nombres = ["f(xi)", "primero", "segundo", "tercero", "cuarto", "quinto", "sexto", "s\xE9ptimo", "octavo", "noveno"];
+    const rows = x.map((xi, i) => [i, xi, ...T.map((col) => i < col.length ? col[i] : null)]);
+    const b = T.map((c) => c[0]);
+    const pasos = [];
+    let res = b[0], prod = 1;
+    pasos.push([0, b[0], 1, res]);
+    for (let k = 1; k < n; k++) {
+      prod *= xp - x[k - 1];
+      res += b[k] * prod;
+      pasos.push([k, b[k], prod, res]);
+    }
+    const sumary = [["Resultado f" + (n - 1) + "(x)", res]];
+    if (real2 != null && Number.isFinite(real2)) {
+      sumary.push(["Valor real", real2]);
+      sumary.push(["Error (%)", { pct: Math.abs(1 - res / real2) * 100 }]);
+    }
+    const poly = (t) => {
+      let r = b[0], p = 1;
+      for (let k = 1; k < n; k++) {
+        p *= t - x[k - 1];
+        r += b[k] * p;
+      }
+      return r;
+    };
+    const lo = Math.min(...x, xp), hi = Math.max(...x, xp), d = (hi - lo) * 0.08;
+    const pts = [];
+    for (let k = 0; k <= 200; k++) {
+      const t = lo - d + (hi - lo + 2 * d) * k / 200;
+      pts.push({ x: t, y: poly(t) });
+    }
+    return {
+      summary: sumary,
+      converged: true,
+      tables: [
+        { title: "Diferencias divididas", cols: ["i", "Xi", ...nombres.slice(0, n)], rows, last: -1, compact: true },
+        { title: "Construcci\xF3n del polinomio de Newton", cols: ["k", "bk", "\u03A0(x \u2212 xj)", "Acumulado"], rows: pasos, last: pasos.length - 1, compact: true }
+      ],
+      charts: [{
+        title: "Polinomio interpolante",
+        series: [
+          { label: "Polinomio", points: pts, line: true },
+          { label: "Puntos", points: x.map((t, i) => ({ x: t, y: y[i] })), line: false, big: true },
+          { label: "x buscado", points: [{ x: xp, y: res }], line: false, accent: true, big: true }
+        ]
+      }],
+      notes: []
+    };
+  }
+  function lagrangeInterpolacion(v) {
+    const { x, y, xp, real: real2 } = v;
+    const n = x.length;
+    if (new Set(x).size !== n) throw new Error("Los valores de x no deben repetirse.");
+    const L = x.map((xi, i) => x.reduce((p, xj, j) => j === i ? p : p * (xp - xj) / (xi - xj), 1));
+    const rows = x.map((xi, i) => [i, xi, y[i], L[i], L[i] * y[i]]);
+    const res = sum(rows.map((r) => r[4]));
+    const sumary = [["P(x)", res]];
+    if (real2 != null && Number.isFinite(real2)) {
+      sumary.push(["Valor real", real2]);
+      sumary.push(["Error (%)", { pct: Math.abs(1 - res / real2) * 100 }]);
+    }
+    const poly = (t) => x.reduce((s, xi, i) => s + y[i] * x.reduce((p, xj, j) => j === i ? p : p * (t - xj) / (xi - xj), 1), 0);
+    const lo = Math.min(...x, xp), hi = Math.max(...x, xp), d = (hi - lo) * 0.08;
+    const pts = [];
+    for (let k = 0; k <= 200; k++) {
+      const t = lo - d + (hi - lo + 2 * d) * k / 200;
+      pts.push({ x: t, y: poly(t) });
+    }
+    return {
+      summary: sumary,
+      converged: true,
+      tables: [{ title: "Polinomios de Lagrange", cols: ["i", "Xi", "F(xi)", "Li(x)", "Li(x)\xB7F(xi)"], rows, last: -1, compact: true, total: ["\u03A3", null, null, null, res] }],
+      charts: [{
+        title: "Polinomio interpolante",
+        series: [
+          { label: "Polinomio", points: pts, line: true },
+          { label: "Puntos", points: x.map((t, i) => ({ x: t, y: y[i] })), line: false, big: true },
+          { label: "x buscado", points: [{ x: xp, y: res }], line: false, accent: true, big: true }
+        ]
+      }],
+      notes: []
+    };
+  }
+  var r6 = (c) => (Math.round(c * 1e6) / 1e6).toString();
+
+  // ../metodos-numericos/js/numerics/integracion.js
+  var GL = {
+    2: { t: [-0.5773502691896257, 0.5773502691896257], w: [1, 1] },
+    3: { t: [-0.7745966692414834, 0, 0.7745966692414834], w: [0.5555555555555556, 0.8888888888888888, 0.5555555555555556] },
+    4: { t: [-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526], w: [0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538] },
+    5: { t: [-0.906179845938664, -0.5384693101056831, 0, 0.5384693101056831, 0.906179845938664], w: [0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891] }
+  };
+  function referencia(f, a, b) {
+    const g = GL[5], P = 400;
+    let s = 0;
+    for (let p = 0; p < P; p++) {
+      const lo = a + (b - a) * p / P, hi = a + (b - a) * (p + 1) / P;
+      const c = (hi + lo) / 2, h = (hi - lo) / 2;
+      for (let i = 0; i < 5; i++) s += g.w[i] * f(c + h * g.t[i]) * h;
+    }
+    return s;
+  }
+  function real(v, f) {
+    if (v.real != null && Number.isFinite(v.real)) return { val: v.real, texto: "Valor real" };
+    return { val: referencia(f, v.a, v.b), texto: "Valor de referencia" };
+  }
+  function resumen(I, v, f, extra = []) {
+    const r = real(v, f);
+    const et = r.val - I;
+    return [
+      ...extra,
+      ["Integral aproximada I", I],
+      [r.texto, r.val],
+      ["Et = real \u2212 I", et],
+      ["\u03B5t (%)", r.val === 0 ? "\u2014" : { pct: Math.abs(et / r.val) * 100 }]
+    ];
+  }
+  function grafica(f, a, b, xs) {
+    const d = (b - a) * 0.05;
+    return [{
+      title: "f(x) y puntos usados",
+      series: [
+        { label: "f(x)", points: curva(f, a - d, b + d), line: true },
+        { label: "Puntos xi", points: xs.map((x) => ({ x, y: f(x) })), line: false, big: true },
+        { label: "Eje x", points: [{ x: a - d, y: 0 }, { x: b + d, y: 0 }], line: true, dash: true, muted: true }
+      ]
+    }];
+  }
+  function puntos(f, a, b, n) {
+    const h = (b - a) / n;
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const x = a + i * h;
+      return [i, x, f(x)];
+    });
+  }
+  function valida(v) {
+    if (!(v.b > v.a)) throw new Error("Se necesita a < b.");
+  }
+  function trapecioMultiple(v) {
+    valida(v);
+    const f = compileFx(v.f), n = v.n;
+    if (!(n >= 1) || !Number.isInteger(n)) throw new Error("n debe ser un entero \u2265 1.");
+    const P = puntos(f, v.a, v.b, n), h = (v.b - v.a) / n;
+    const f0 = P[0][2], fn = P[n][2], s = P.slice(1, n).reduce((t, r) => t + r[2], 0);
+    const I = h / 2 * (f0 + 2 * s + fn);
+    return {
+      summary: resumen(I, v, f, [["h", h], ["F(x0)", f0], ["\u03A3 F(xi), i = 1\u2026n\u22121", s], ["F(xn)", fn]]),
+      converged: true,
+      tables: [{ title: "Puntos de la integral", cols: ["i", "Xi", "F(xi)"], rows: P, last: -1, compact: true }],
+      charts: grafica(f, v.a, v.b, P.map((r) => r[1])),
+      notes: ["I = (h/2)\xB7[F(x0) + 2\xB7\u03A3F(xi) + F(xn)]"]
+    };
+  }
+  function simpson13Simple(v) {
+    valida(v);
+    const f = compileFx(v.f), P = puntos(f, v.a, v.b, 2), h = (v.b - v.a) / 2;
+    const I = h / 3 * (P[0][2] + 4 * P[1][2] + P[2][2]);
+    return {
+      summary: resumen(I, v, f, [["h", h]]),
+      converged: true,
+      tables: [{ title: "Puntos de la integral", cols: ["i", "Xi", "F(xi)"], rows: P, last: -1, compact: true }],
+      charts: grafica(f, v.a, v.b, P.map((r) => r[1])),
+      notes: ["I = (h/3)\xB7[F(x0) + 4\xB7F(x1) + F(x2)]"]
+    };
+  }
+  function simpson13Multiple(v) {
+    valida(v);
+    const n = v.n;
+    if (!Number.isInteger(n) || n < 2 || n % 2) throw new Error("n debe ser un entero par \u2265 2.");
+    const f = compileFx(v.f), P = puntos(f, v.a, v.b, n), h = (v.b - v.a) / n;
+    const impares = P.filter((r, i) => i % 2 === 1 && i < n).reduce((t, r) => t + r[2], 0);
+    const pares = P.filter((r, i) => i % 2 === 0 && i > 0 && i < n).reduce((t, r) => t + r[2], 0);
+    const I = (v.b - v.a) * (P[0][2] + 4 * impares + 2 * pares + P[n][2]) / (3 * n);
+    return {
+      summary: resumen(I, v, f, [["h", h], ["\u03A3 F(xi) impares", impares], ["\u03A3 F(xi) pares", pares], ["F(x0)", P[0][2]], ["F(xn)", P[n][2]]]),
+      converged: true,
+      tables: [{ title: "Puntos de la integral", cols: ["i", "Xi", "F(xi)"], rows: P, last: -1, compact: true }],
+      charts: grafica(f, v.a, v.b, P.map((r) => r[1])),
+      notes: ["I = (b\u2212a)\xB7[F(x0) + 4\xB7\u03A3F(impares) + 2\xB7\u03A3F(pares) + F(xn)] / (3n)"]
+    };
+  }
+  function simpson38(v) {
+    valida(v);
+    const f = compileFx(v.f), P = puntos(f, v.a, v.b, 3), h = (v.b - v.a) / 3;
+    const I = 3 * h / 8 * (P[0][2] + 3 * P[1][2] + 3 * P[2][2] + P[3][2]);
+    return {
+      summary: resumen(I, v, f, [["h", h]]),
+      converged: true,
+      tables: [{ title: "Puntos de la integral", cols: ["i", "Xi", "F(xi)"], rows: P, last: -1, compact: true }],
+      charts: grafica(f, v.a, v.b, P.map((r) => r[1])),
+      notes: ["I = (3h/8)\xB7[F(x0) + 3\xB7F(x1) + 3\xB7F(x2) + F(x3)]"]
+    };
+  }
+  function romberg(v) {
+    valida(v);
+    const f = compileFx(v.f), K = v.niveles;
+    if (!Number.isInteger(K) || K < 2 || K > 8) throw new Error("Los niveles deben estar entre 2 y 8.");
+    const { a, b } = v;
+    const R = Array.from({ length: K }, () => new Array(K).fill(null));
+    const filas = [];
+    for (let j = 0; j < K; j++) {
+      const n = 2 ** j, h = (b - a) / n;
+      let s = f(a) + f(b);
+      for (let i = 1; i < n; i++) s += 2 * f(a + i * h);
+      R[j][0] = h / 2 * s;
+    }
+    for (let k = 1; k < K; k++) for (let j = 0; j < K - k; j++) R[j][k] = (4 ** k * R[j + 1][k - 1] - R[j][k - 1]) / (4 ** k - 1);
+    for (let j = 0; j < K; j++) filas.push([j + 1, 2 ** j, (b - a) / 2 ** j, ...R[j].slice(0, K - j), ...new Array(j).fill(null)]);
+    const I = R[0][K - 1];
+    return {
+      summary: resumen(I, v, f, [["Integral \u2248 I(1," + K + ")", I]]).filter((r, i) => i !== 1),
+      converged: true,
+      tables: [{ title: "Tabla de Romberg", cols: ["j", "n (tramos)", "h", ...Array.from({ length: K }, (_, k) => `k=${k + 1}  O(h^${2 * (k + 1)})`)], rows: filas, last: -1, compact: true }],
+      charts: grafica(f, a, b, Array.from({ length: 2 ** (K - 1) + 1 }, (_, i) => a + (b - a) * i / 2 ** (K - 1))),
+      notes: ["I(j,k) = [4^(k\u22121)\xB7I(j+1,k\u22121) \u2212 I(j,k\u22121)] / (4^(k\u22121) \u2212 1)"]
+    };
+  }
+  function gaussLegendre(v) {
+    valida(v);
+    const f = compileFx(v.f), { a, b } = v;
+    const c1 = (b - a) / 2, c2 = (b + a) / 2;
+    const tablas = [], res = [];
+    let usados = [];
+    for (const n of [2, 3, 4, 5]) {
+      const g = GL[n];
+      const rows = g.t.map((t, i) => {
+        const x = c2 + c1 * t;
+        const fx2 = f(x);
+        return [i + 1, t, g.w[i], x, fx2, g.w[i] * fx2];
+      });
+      const I = c1 * rows.reduce((s, r2) => s + r2[5], 0);
+      res.push([n, I]);
+      tablas.push({ title: `n = ${n} puntos:  I \u2248 (b \u2212 a)/2 \xB7 \u03A3 wi\xB7f(xi) = ${I}`, cols: ["i", "ti", "wi", "xi", "f(xi)", "wi\xB7f(xi)"], rows, last: -1, compact: true });
+      if (n === 5) usados = rows.map((r2) => r2[3]);
+    }
+    const r = real(v, f);
+    const resRows = res.map(([n, I]) => [n, I, Math.abs(I - r.val)]);
+    return {
+      summary: [...res.map(([n, I]) => [`Integral con n = ${n}`, I]), [r.texto, r.val]],
+      converged: true,
+      tables: [{ title: "Resumen por n\xFAmero de puntos", cols: ["n (puntos)", "Integral \u2248", "Error absoluto"], rows: resRows, last: -1, compact: true }, ...tablas],
+      charts: grafica(f, a, b, usados),
+      notes: ["Cambio de variable: x = ((b\u2212a)/2)\xB7t + (b+a)/2"]
+    };
+  }
+  var NC = { 2: { c: [1], d: 1 }, 3: { c: [1, 1], d: 2 }, 4: { c: [2, -1, 2], d: 3 }, 5: { c: [11, 1, 1, 11], d: 24 }, 6: { c: [11, -14, 26, -14, 11], d: 20 } };
+  function newtonCotesAbiertas(v) {
+    valida(v);
+    const f = compileFx(v.f), { a, b } = v;
+    const r = real(v, f);
+    const rows = [];
+    for (const n of [2, 3, 4, 5, 6]) {
+      const { c, d } = NC[n], h = (b - a) / n;
+      const xs = c.map((_, i) => a + (i + 1) * h);
+      const fs = xs.map(f);
+      const I = (b - a) * c.reduce((s, ci, i) => s + ci * fs[i], 0) / d;
+      const et = r.val - I;
+      rows.push([n, c.length, h, I, et, r.val === 0 ? null : Math.abs(et / r.val) * 100, c.join(" , ") + " / " + d]);
+    }
+    const best = rows.reduce((m, x) => Math.abs(x[4]) < Math.abs(m[4]) ? x : m);
+    return {
+      summary: [[r.texto, r.val], ["Mejor resultado (n segmentos)", best[0]], ["I del mejor", best[3]]],
+      converged: true,
+      tables: [{ title: "F\xF3rmulas de Newton-Cotes abiertas", cols: ["n (segmentos)", "Puntos", "h", "I", "Et = real \u2212 I", "\u03B5t (%)", "Coeficientes / divisor"], rows, last: -1, compact: true }],
+      charts: grafica(f, a, b, []),
+      notes: ["I = (b\u2212a)\xB7\u03A3 ci\xB7f(xi) / divisor, con xi = a + i\xB7h, i = 1\u2026n\u22121"]
+    };
+  }
+
+  // ../metodos-numericos/js/methods.js
+  var fx = (k, label, def, extra = {}) => ({ type: "fx", k, label, def, ...extra });
+  var num = (k, label, def, extra = {}) => ({ type: "num", k, label, def, ...extra });
+  var int = (k, label, def, extra = {}) => ({ type: "int", k, label, def, ...extra });
+  var es = (def) => num("es", "Error soportado Es (%)", def, { min: 0 });
+  var maxit = () => int("maxit", "M\xE1ximo de iteraciones", 100, { min: 1, max: 1e3 });
+  var POLI = "0.2+25x-900x^{4}+400x^{5}-200x^{2}+675x^{3}";
+  var integ = (extra = []) => [fx("f", "f(x)", POLI), num("a", "L\xEDmite inferior a", 0), num("b", "L\xEDmite superior b", 0.8), ...extra, num("real", "Valor real (opcional)", "", { optional: true, hint: "Si lo dejas vac\xEDo se usa un valor de referencia calculado con alta precisi\xF3n." })];
+  var lnPts = [[1, 0], [4, 1.386294361119891], [6, 1.791759469228055], [5, 1.6094379124341003], [8, 2.0794415416798357]];
+  var GRUPOS = [
+    { id: "raices", num: 1, nombre: "Ra\xEDces de ecuaciones" },
+    { id: "sistemas", num: 2, nombre: "Sistemas de ecuaciones lineales" },
+    { id: "ajuste", num: 3, nombre: "Ajuste de curvas" },
+    { id: "integracion", num: 4, nombre: "Integraci\xF3n num\xE9rica" }
+  ];
+  var METODOS = [
+    /* ---- raíces ---- */
+    {
+      id: "biseccion",
+      grupo: "raices",
+      nombre: "Bisecci\xF3n",
+      desc: "intervalo [XL, XU]",
+      inputs: [fx("f", "f(x)", "\\sqrt{\\frac{9.81\\cdot 80}{x}}\\cdot\\tanh\\left(\\sqrt{\\frac{9.81\\cdot x}{80}}\\cdot 4\\right)-36"), num("xl", "XL", 0.1), num("xu", "XU", 0.2), es(1.12), maxit()],
+      run: biseccion
+    },
+    {
+      id: "falsa",
+      grupo: "raices",
+      nombre: "Falsa posici\xF3n",
+      desc: "intervalo [XL, XU]",
+      inputs: [fx("f", "f(x)", "x^{3}-1.9x-2.4"), num("xl", "XL", 1), num("xu", "XU", 2), es(1e-3), maxit()],
+      run: falsaPosicion
+    },
+    {
+      id: "puntofijo",
+      grupo: "raices",
+      nombre: "Punto fijo",
+      desc: "g(x) y x\u2080",
+      inputs: [fx("g", "g(x)  (despeje x = g(x))", "e^{-x}"), fx("f", "f(x)  (opcional, solo para la gr\xE1fica)", "e^{-x}-x", { optional: true }), num("x0", "x\u2080 inicial", 0), es(0.1), maxit()],
+      run: puntoFijo
+    },
+    {
+      id: "newton",
+      grupo: "raices",
+      nombre: "Newton-Raphson",
+      desc: "f(x), f\u2032(x), x\u2080",
+      inputs: [fx("f", "f(x)", "e^{-x}-x"), fx("df", "f\u2032(x)  (opcional: vac\xEDo = se deriva sola)", "-e^{-x}-1", { optional: true }), num("x0", "x\u2080 inicial", 0), es(0.1), maxit()],
+      run: newtonRaphson
+    },
+    {
+      id: "secante",
+      grupo: "raices",
+      nombre: "Secante",
+      desc: "x\u208B\u2081 y x\u2080",
+      inputs: [fx("f", "f(x)", "e^{-x}-x"), num("x0", "Xi-1 (primer valor)", 0), num("x1", "Xi (segundo valor)", 1), es(0.1), maxit()],
+      run: secante
+    },
+    {
+      id: "muller",
+      grupo: "raices",
+      nombre: "M\xFCller",
+      desc: "3 valores iniciales",
+      inputs: [fx("f", "f(x)", "x^{3}-13x-12"), num("x0", "X0", 4.5), num("x1", "X1", 5.5), num("x2", "X2", 5), es(0.1), maxit()],
+      run: muller
+    },
+    {
+      id: "bairstow",
+      grupo: "raices",
+      nombre: "Bairstow",
+      desc: "coeficientes del polinomio",
+      inputs: [{ type: "coefs", k: "coef", label: "Coeficientes del polinomio (de mayor a menor grado)", def: [1, -3.5, 2.75, 2.125, -3.875, 1.25] }, num("r0", "r\u2080 inicial", -1), num("s0", "s\u2080 inicial", -1), es(0.1), maxit()],
+      run: bairstow
+    },
+    /* ---- sistemas ---- */
+    {
+      id: "lu3",
+      grupo: "sistemas",
+      nombre: "Descomposici\xF3n LU 3\xD73",
+      desc: "matriz A, vector B",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B", nMin: 3, nMax: 3, def: { A: [[5, 1, 0], [2, 6, 1], [0, 1, 7]], b: [6, 8, 12] } }],
+      run: (v) => descomposicionLU(v.sis)
+    },
+    {
+      id: "lu10",
+      grupo: "sistemas",
+      nombre: "Descomposici\xF3n LU 10\xD710",
+      desc: "hasta 10 ecuaciones",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B", nMin: 2, nMax: 10, def: {
+        A: [[25, -3, 5, -2, 1, -4, 2, -1, 3, -2], [-4, 30, 2, -5, 3, 1, -2, 4, -1, 2], [3, -2, 28, 4, -3, 2, -1, 5, -4, 1], [-1, 4, -3, 32, 2, -5, 3, -2, 1, -4], [2, -1, 4, -3, 27, 5, -2, 1, -4, 3], [-5, 2, -1, 4, -2, 29, 3, -4, 2, 1], [1, -4, 3, -2, 5, -1, 31, 2, -3, 4], [-2, 3, -5, 1, -4, 2, -1, 26, 4, -3], [4, -1, 2, -4, 3, -2, 5, -1, 30, 2], [-3, 5, -2, 3, -1, 4, -4, 2, -5, 28]],
+        b: [15, -22, 38, -10, 27, -31, 44, -18, 33, 12]
+      } }],
+      run: (v) => descomposicionLU(v.sis)
+    },
+    {
+      id: "cholesky",
+      grupo: "sistemas",
+      nombre: "Cholesky",
+      desc: "matriz sim\xE9trica",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B (A sim\xE9trica y definida positiva)", nMin: 2, nMax: 10, def: { A: [[6, 15, 55], [15, 55, 225], [55, 225, 979]], b: [1, 1, 1] } }],
+      run: (v) => cholesky(v.sis)
+    },
+    {
+      id: "thomas",
+      grupo: "sistemas",
+      nombre: "Thomas (tridiagonal)",
+      desc: "matriz tridiagonal",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B (A tridiagonal)", nMin: 2, nMax: 10, def: { A: [[2.04, -1, 0, 0], [-1, 2.04, -1, 0], [0, -1, 2.04, -1], [0, 0, -1, 2.04]], b: [40.8, 0.8, 0.8, 200.8] } }],
+      run: (v) => thomas(v.sis)
+    },
+    {
+      id: "gseidel",
+      grupo: "sistemas",
+      nombre: "Gauss-Seidel",
+      desc: "m\xE9todo iterativo",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B (con valores iniciales X\u2080)", nMin: 2, nMax: 10, x0: true, def: { A: [[3, -0.1, -0.2], [0.1, 7, -0.3], [0.3, -0.2, 10]], b: [7.85, -19.3, 71.4] } }, es(0.1), maxit()],
+      run: (v) => gaussSeidel({ A: v.sis.A, b: v.sis.b, x0: v.sis.x0, es: v.es, maxit: v.maxit })
+    },
+    /* ---- ajuste de curvas ---- */
+    {
+      id: "reglineal",
+      grupo: "ajuste",
+      nombre: "Regresi\xF3n lineal",
+      desc: "puntos (x, y)",
+      inputs: [{ type: "datos", k: "datos", label: "Datos", cols: ["Xi", "Yi"], nMin: 2, nMax: 40, def: [[1, 0.5], [2, 2.5], [3, 2], [4, 4], [5, 3.5], [6, 6], [7, 5.5]] }],
+      run: (v) => regresionLineal({ x: v.datos.map((r) => r[0]), y: v.datos.map((r) => r[1]) })
+    },
+    {
+      id: "regmultiple",
+      grupo: "ajuste",
+      nombre: "Regresi\xF3n lineal m\xFAltiple",
+      desc: "Y(x\u2081, x\u2082, \u2026)",
+      inputs: [{ type: "datosMulti", k: "datos", label: "Datos", kMin: 2, kMax: 5, kDef: 2, def: [[5, 0, 0], [10, 2, 1], [9, 2.5, 2], [0, 1, 3], [3, 4, 6], [27, 7, 2]] }],
+      run: (v) => regresionMultiple(v.datos)
+    },
+    {
+      id: "regpoli",
+      grupo: "ajuste",
+      nombre: "Regresi\xF3n polinomial",
+      desc: "grado m",
+      inputs: [{ type: "datos", k: "datos", label: "Datos", cols: ["Xi", "Yi"], nMin: 3, nMax: 40, def: [[0, 2.1], [1, 7.7], [2, 13.6], [3, 27.2], [4, 40.9], [5, 61.1]] }, int("m", "Grado del polinomio m", 2, { min: 1, max: 8 })],
+      run: (v) => regresionPolinomial({ x: v.datos.map((r) => r[0]), y: v.datos.map((r) => r[1]), m: v.m })
+    },
+    {
+      id: "newton3",
+      grupo: "ajuste",
+      nombre: "Interpolaci\xF3n de Newton (3.er grado)",
+      desc: "4 puntos",
+      inputs: [{ type: "datos", k: "datos", label: "Puntos", cols: ["Xi", "F(xi)"], fixedRows: true, def: lnPts.slice(0, 4), gen: "fgen" }, fx("fgen", "f(x) real (opcional): llena F(xi) y da el valor real", "\\ln\\left(x\\right)", { optional: true }), num("xp", "Valor de x a interpolar", 2)],
+      run: (v) => newtonInterpolacion({ x: v.datos.map((r) => r[0]), y: v.datos.map((r) => r[1]), xp: v.xp, real: v.real })
+    },
+    {
+      id: "newton4",
+      grupo: "ajuste",
+      nombre: "Interpolaci\xF3n de Newton (4.\xBA grado)",
+      desc: "5 puntos",
+      inputs: [{ type: "datos", k: "datos", label: "Puntos", cols: ["Xi", "F(xi)"], fixedRows: true, def: lnPts, gen: "fgen" }, fx("fgen", "f(x) real (opcional): llena F(xi) y da el valor real", "\\ln\\left(x\\right)", { optional: true }), num("xp", "Valor de x a interpolar", 2)],
+      run: (v) => newtonInterpolacion({ x: v.datos.map((r) => r[0]), y: v.datos.map((r) => r[1]), xp: v.xp, real: v.real })
+    },
+    {
+      id: "lagrange",
+      grupo: "ajuste",
+      nombre: "Interpolaci\xF3n de Lagrange",
+      desc: "puntos (x, y)",
+      inputs: [{ type: "datos", k: "datos", label: "Puntos", cols: ["Xi", "F(xi)"], nMin: 2, nMax: 12, def: lnPts.slice(0, 4), gen: "fgen" }, fx("fgen", "f(x) real (opcional): llena F(xi) y da el valor real", "\\ln\\left(x\\right)", { optional: true }), num("xp", "Valor de x a interpolar", 2)],
+      run: (v) => lagrangeInterpolacion({ x: v.datos.map((r) => r[0]), y: v.datos.map((r) => r[1]), xp: v.xp, real: v.real })
+    },
+    /* ---- integración ---- */
+    {
+      id: "trapecio",
+      grupo: "integracion",
+      nombre: "Trapecio m\xFAltiple",
+      desc: "f(x), a, b, n",
+      inputs: integ([int("n", "N\xFAmero de segmentos n", 10, { min: 1, max: 5e3 })]),
+      run: trapecioMultiple
+    },
+    {
+      id: "simpson13s",
+      grupo: "integracion",
+      nombre: "Simpson 1/3 simple",
+      desc: "f(x), a, b",
+      inputs: integ(),
+      run: simpson13Simple
+    },
+    {
+      id: "simpson13m",
+      grupo: "integracion",
+      nombre: "Simpson 1/3 m\xFAltiple",
+      desc: "f(x), a, b, n par",
+      inputs: integ([int("n", "N\xFAmero de segmentos n (par)", 4, { min: 2, max: 5e3 })]),
+      run: simpson13Multiple
+    },
+    {
+      id: "simpson38",
+      grupo: "integracion",
+      nombre: "Simpson 3/8",
+      desc: "f(x), a, b",
+      inputs: integ(),
+      run: simpson38
+    },
+    {
+      id: "romberg",
+      grupo: "integracion",
+      nombre: "Romberg",
+      desc: "tabla de extrapolaci\xF3n",
+      inputs: integ([int("niveles", "Niveles k", 4, { min: 2, max: 8 })]),
+      run: romberg
+    },
+    {
+      id: "gauss",
+      grupo: "integracion",
+      nombre: "Gauss-Legendre",
+      desc: "2 a 5 puntos",
+      inputs: integ(),
+      run: gaussLegendre
+    },
+    {
+      id: "abiertas",
+      grupo: "integracion",
+      nombre: "Newton-Cotes abiertas",
+      desc: "2 a 6 segmentos",
+      inputs: integ(),
+      run: newtonCotesAbiertas
+    }
+  ];
+
+  // ../metodos-numericos/js/app.js
+  var VERSION = "1.1";
+  var $ = (s) => document.querySelector(s);
+  var main = $("#main");
+  var nav = $("#nav");
+  try {
+    const ML = window.MathLive || {};
+    if (ML.MathfieldElement) {
+      ML.MathfieldElement.fontsDirectory = null;
+      ML.MathfieldElement.soundsDirectory = null;
+      ML.MathfieldElement.plonkSound = null;
+      ML.MathfieldElement.keypressSound = null;
+    }
+  } catch (e) {
+  }
+  function buildNav() {
+    nav.innerHTML = "";
+    nav.append(el("a", { href: "#/", class: "navhome" }, "\u{1F3E0} Inicio"));
+    GRUPOS.forEach((g) => {
+      nav.append(el("div", { class: "navgroup" }, `${g.num}. ${g.nombre}`));
+      METODOS.filter((m) => m.grupo === g.id).forEach((m) => nav.append(el("a", { href: "#/" + m.id, "data-id": m.id }, m.nombre)));
+    });
+  }
+  function home() {
+    destroyCharts();
+    main.innerHTML = "";
+    main.append(el("h1", {}, "M\xE9todos Num\xE9ricos"), el("p", { class: "lead" }, "Elige un m\xE9todo. Cada uno replica los c\xE1lculos de su hoja de Excel y muestra la tabla de iteraciones y la gr\xE1fica."));
+    GRUPOS.forEach((g) => {
+      main.append(el("h2", { class: "grp" }, el("span", { class: "num" }, g.num), g.nombre));
+      const grid = el("div", { class: "cards" });
+      METODOS.filter((m) => m.grupo === g.id).forEach((m) => grid.append(el("a", { class: "mcard", href: "#/" + m.id }, el("b", {}, m.nombre), el("span", {}, m.desc))));
+      main.append(grid);
+    });
+  }
+  function metodo(m) {
+    destroyCharts();
+    main.innerHTML = "";
+    const { form, read } = buildForm(m);
+    const out = el("div", { class: "out", "aria-live": "polite" });
+    const err = el("div", { class: "banner err", hidden: true });
+    const run = el("button", { type: "submit", class: "primary" }, "Calcular");
+    const reset = el("button", { type: "button", class: "ghost", onclick: () => metodo(m) }, "Restablecer ejemplo");
+    form.append(el("div", { class: "actions" }, run, reset));
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      err.hidden = true;
+      try {
+        const v = read();
+        const res = m.run(v);
+        renderResult(res, out);
+        out.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (e) {
+        out.innerHTML = "";
+        destroyCharts();
+        err.textContent = e.message || String(e);
+        err.hidden = false;
+        err.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+    const g = GRUPOS.find((x) => x.id === m.grupo);
+    main.append(el("div", { class: "crumb" }, el("a", { href: "#/" }, "Inicio"), " \u203A ", g.nombre), el("h1", {}, m.nombre), form, err, out);
+  }
+  function route() {
+    const id = (location.hash || "#/").slice(2);
+    const m = METODOS.find((x) => x.id === id);
+    nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.id === id));
+    document.body.classList.remove("menu-open");
+    if (m) {
+      document.title = m.nombre + " \xB7 M\xE9todos Num\xE9ricos";
+      metodo(m);
+    } else {
+      document.title = "M\xE9todos Num\xE9ricos";
+      home();
+    }
+    window.scrollTo(0, 0);
+  }
+  var dec = $("#dec");
+  try {
+    const s = localStorage.getItem("mn-dec");
+    if (s) {
+      dec.value = s;
+      state.dec = +s;
+    }
+  } catch (e) {
+  }
+  dec.addEventListener("change", () => {
+    state.dec = +dec.value;
+    try {
+      localStorage.setItem("mn-dec", dec.value);
+    } catch (e) {
+    }
+    const f = document.querySelector("form.form");
+    if (f && document.querySelector(".out .summary")) f.requestSubmit();
+  });
+  $("#burger").addEventListener("click", () => document.body.classList.toggle("menu-open"));
+  $("#scrim").addEventListener("click", () => document.body.classList.remove("menu-open"));
+  $("#ver").textContent = "Versi\xF3n " + VERSION;
+  buildNav();
+  window.addEventListener("hashchange", route);
+  route();
+  var deferred = null;
+  var standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  var bar = $("#install");
+  function showSteps() {
+    const dlg = $("#steps");
+    dlg.showModal();
+  }
+  function setupInstall() {
+    let hidden = false;
+    try {
+      hidden = localStorage.getItem("mn-install-hidden") === VERSION;
+    } catch (e) {
+    }
+    if (standalone() || hidden) return;
+    bar.hidden = false;
+    $("#install-yes").textContent = deferred ? "Instalar" : "Ver pasos";
+  }
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferred = e;
+    setupInstall();
+  });
+  window.addEventListener("appinstalled", () => {
+    bar.hidden = true;
+  });
+  $("#install-yes").addEventListener("click", async () => {
+    if (deferred) {
+      deferred.prompt();
+      await deferred.userChoice;
+      deferred = null;
+      bar.hidden = true;
+    } else showSteps();
+  });
+  $("#install-no").addEventListener("click", () => {
+    bar.hidden = true;
+    try {
+      localStorage.setItem("mn-install-hidden", VERSION);
+    } catch (e) {
+    }
+  });
+  $("#steps-close").addEventListener("click", () => $("#steps").close());
+  if (isIOS) $("#steps").classList.add("ios");
+  setupInstall();
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("sw-metodos.js").then((reg) => {
+      reg.addEventListener("updatefound", () => {
+        const w = reg.installing;
+        w && w.addEventListener("statechange", () => {
+          if (w.state === "installed" && navigator.serviceWorker.controller) $("#update").hidden = false;
+        });
+      });
+    }).catch(() => {
+    });
+    navigator.serviceWorker.ready.then(() => {
+      $("#offline").textContent = "Lista para usar sin internet";
+    });
+  }
+  $("#update").addEventListener("click", () => location.reload());
+})();
