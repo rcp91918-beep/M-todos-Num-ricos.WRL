@@ -1794,7 +1794,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.1";
+  var VERSION = "1.2";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1909,7 +1909,7 @@
     }
     if (standalone() || hidden) return;
     bar.hidden = false;
-    $("#install-yes").textContent = deferred ? "Instalar" : "Ver pasos";
+    $("#install-yes").textContent = "Instalar";
   }
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
