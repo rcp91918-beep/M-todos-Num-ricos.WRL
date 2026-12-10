@@ -246,8 +246,18 @@
     };
     set();
     customElements.whenDefined("math-field").then(set);
+    const scroller = el("div", { class: "mfscroll" }, mf);
+    const kb = el("button", { type: "button", class: "ghost kbbtn", onclick: () => {
+      const v = window.mathVirtualKeyboard;
+      if (!v) return;
+      if (v.visible) v.hide();
+      else {
+        mf.focus();
+        v.show();
+      }
+    } }, "\u2328 Teclado matem\xE1tico");
     return {
-      node: labelOf(inp, mf),
+      node: labelOf(inp, el("div", {}, scroller, kb)),
       read() {
         const t = (mf.value || "").trim();
         if (!t) {
@@ -547,13 +557,13 @@
     charts.forEach((c) => c.destroy());
     charts = [];
   }
-  var PALETTE = ["#38bdf8", "#a78bfa", "#34d399", "#f472b6", "#fb923c"];
+  var PALETTE = ["#0369a1", "#7c3aed", "#059669", "#db2777", "#ea580c"];
   function drawChart(spec, host) {
     const canvas = el("canvas");
     host.append(el("div", { class: "chartbox" }, el("h3", {}, spec.title), el("div", { class: "chartwrap" }, canvas)));
     let ci = 0;
     const datasets = spec.series.map((s) => {
-      let color = s.muted ? "#94a3b8" : s.accent ? "#f59e0b" : s.label === "Ra\xEDz" ? "#22c55e" : PALETTE[ci++ % PALETTE.length];
+      let color = s.muted ? "#64748b" : s.accent ? "#d97706" : s.label === "Ra\xEDz" ? "#16a34a" : PALETTE[ci++ % PALETTE.length];
       return {
         label: s.label,
         data: s.points,
@@ -578,11 +588,22 @@
         parsing: false,
         normalized: true,
         scales: {
-          x: { type: "linear", title: { display: !!spec.xlabel, text: spec.xlabel || "" }, grid: { color: "#26334a" } },
-          y: { type: "linear", title: { display: !!spec.ylabel, text: spec.ylabel || "" }, grid: { color: "#26334a" } }
+          x: { type: "linear", title: { display: !!spec.xlabel, text: spec.xlabel || "", color: "#1f2937" }, grid: { color: "#e2e8f0" }, border: { color: "#94a3b8" }, ticks: { color: "#334155" } },
+          y: { type: "linear", title: { display: !!spec.ylabel, text: spec.ylabel || "", color: "#1f2937" }, grid: { color: "#e2e8f0" }, border: { color: "#94a3b8" }, ticks: { color: "#334155" } }
         },
-        plugins: { legend: { labels: { usePointStyle: true, boxWidth: 8 } } }
-      }
+        plugins: { legend: { labels: { usePointStyle: true, boxWidth: 8, color: "#1f2937" } } }
+      },
+      plugins: [{
+        id: "fondoBlanco",
+        beforeDraw(chart) {
+          const { ctx, width, height } = chart;
+          ctx.save();
+          ctx.globalCompositeOperation = "destination-over";
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, width, height);
+          ctx.restore();
+        }
+      }]
     });
     charts.push(c);
   }
@@ -1794,7 +1815,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.4";
+  var VERSION = "1.5";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1806,6 +1827,13 @@
       ML.MathfieldElement.plonkSound = null;
       ML.MathfieldElement.keypressSound = null;
     }
+  } catch (e) {
+  }
+  try {
+    const vk = window.mathVirtualKeyboard;
+    if (vk) vk.addEventListener("geometrychange", () => {
+      document.body.style.paddingBottom = vk.visible ? vk.boundingRect.height + "px" : "";
+    });
   } catch (e) {
   }
   function buildNav() {

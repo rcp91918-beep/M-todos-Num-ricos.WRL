@@ -22,7 +22,7 @@ h1{margin:0 0 6px;font-size:26px}h2{font-size:18px;margin:26px 0 10px}h3{font-si
 .field small{display:block;color:var(--mut);font-size:11px;margin-top:3px}
 input[type=text],input[type=number]{width:100%;background:var(--bg);border:1px solid #475569;color:var(--txt);border-radius:7px;padding:8px 10px;font-size:15px}
 input:focus,select:focus,math-field:focus-within{outline:2px solid var(--acc);outline-offset:0}
-math-field.mf{display:block;width:100%;background:#fff;color:#111;border:1px solid #475569;border-radius:7px;padding:6px 8px;font-size:20px;min-height:44px}
+math-field.mf{display:block;background:#fff;color:#111;border:1px solid #475569;border-radius:7px;padding:6px 8px;font-size:20px;min-height:44px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.row .small{width:80px}.chip{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-size:12px;color:var(--mut)}
 .gridwrap{overflow:auto;max-width:100%;margin-top:6px}
 table.grid{border-collapse:separate;border-spacing:3px}table.grid th{font-size:11px;color:var(--mut);font-weight:500;padding:2px 4px}
@@ -59,3 +59,9 @@ dialog.steps{background:var(--panel);color:var(--txt);border:1px solid var(--lin
 }
 
 .diag{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:ui-monospace,monospace}
+
+math-field.mf::part(virtual-keyboard-toggle),math-field.mf::part(menu-toggle){display:none}
+.mfscroll{overflow-x:auto;overflow-y:hidden;max-width:100%;-webkit-overflow-scrolling:touch;border-radius:7px}
+math-field.mf{width:max-content;min-width:100%}
+.kbbtn{margin-top:6px;padding:6px 12px;font-size:13px}
+.chartwrap{background:#fff;border-radius:8px;padding:6px}
