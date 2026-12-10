@@ -1815,7 +1815,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "1.5";
+  var VERSION = "1.6";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1847,7 +1847,7 @@
   function home() {
     destroyCharts();
     main.innerHTML = "";
-    main.append(el("h1", {}, "M\xE9todos Num\xE9ricos"), el("p", { class: "lead" }, "Elige un m\xE9todo. Cada uno replica los c\xE1lculos de su hoja de Excel y muestra la tabla de iteraciones y la gr\xE1fica."));
+    main.append(el("h1", {}, "M\xE9todos Num\xE9ricos"), el("p", { class: "lead" }, "Programa elaborado por Willian Rioja Lopez", el("br"), "Basado en el libro de M\xE9todos Num\xE9ricos de Chapra", el("br"), "\xA9 2026"));
     GRUPOS.forEach((g) => {
       main.append(el("h2", { class: "grp" }, el("span", { class: "num" }, g.num), g.nombre));
       const grid = el("div", { class: "cards" });
