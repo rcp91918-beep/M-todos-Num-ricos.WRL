@@ -167,7 +167,15 @@
     if (!r.trim()) throw new Error("Escribe una expresi\xF3n");
     return r;
   }
+  var mathReal = false;
   function compileFx(latexOrExpr, vars = ["x"], isLatex = true) {
+    if (!mathReal) {
+      try {
+        math.config({ predictable: true });
+      } catch (e) {
+      }
+      mathReal = true;
+    }
     const expr = isLatex ? latexToExpr(latexOrExpr) : latexOrExpr;
     const node = math.parse(expr);
     const code = node.compile();
@@ -570,7 +578,7 @@
       for (const [k, f] of Object.entries(fields)) s[k] = f.snap();
       return s;
     };
-    return { form, read, snap };
+    return { form, read, snap, fields };
   }
   var charts = [];
   function destroyCharts() {
@@ -578,7 +586,7 @@
     charts = [];
   }
   var PALETTE = ["#0369a1", "#7c3aed", "#059669", "#db2777", "#ea580c"];
-  function drawChart(spec, host) {
+  function drawChart(spec, host, lista = charts) {
     const canvas = el("canvas");
     host.append(el("div", { class: "chartbox" }, el("h3", {}, spec.title), el("div", { class: "chartwrap" }, canvas)));
     let ci = 0;
@@ -608,8 +616,8 @@
         parsing: false,
         normalized: true,
         scales: {
-          x: { type: "linear", title: { display: !!spec.xlabel, text: spec.xlabel || "", color: "#1f2937" }, grid: { color: "#e2e8f0" }, border: { color: "#94a3b8" }, ticks: { color: "#334155" } },
-          y: { type: "linear", title: { display: !!spec.ylabel, text: spec.ylabel || "", color: "#1f2937" }, grid: { color: "#e2e8f0" }, border: { color: "#94a3b8" }, ticks: { color: "#334155" } }
+          x: { type: "linear", min: spec.xmin, max: spec.xmax, title: { display: !!spec.xlabel, text: spec.xlabel || "", color: "#1f2937" }, grid: { color: "#e2e8f0" }, border: { color: "#94a3b8" }, ticks: { color: "#334155" } },
+          y: { type: "linear", min: spec.ymin, max: spec.ymax, title: { display: !!spec.ylabel, text: spec.ylabel || "", color: "#1f2937" }, grid: { color: "#e2e8f0" }, border: { color: "#94a3b8" }, ticks: { color: "#334155" } }
         },
         plugins: { legend: { labels: { usePointStyle: true, boxWidth: 8, color: "#1f2937" } } }
       },
@@ -625,7 +633,7 @@
         }
       }]
     });
-    charts.push(c);
+    lista.push(c);
   }
   function tsv(t) {
     return [t.cols.join("	"), ...t.rows.map((r) => r.map((c) => c == null ? "" : typeof c === "number" ? String(c) : typeof c === "object" && "pct" in c ? String(c.pct) : c).join("	"))].join("\n");
@@ -1824,7 +1832,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.0";
+  var VERSION = "2.1";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1856,6 +1864,7 @@
   var ICONOS = { raices: "\u221A", sistemas: "\u25A6", ajuste: "\u223F", integracion: "\u222B" };
   function home() {
     destroyCharts();
+    destroyPreview();
     main.innerHTML = "";
     main.className = "main";
     main.append(el("div", { class: "hero" }, el("h1", {}, "M\xE9todos Num\xE9ricos"), el("p", { class: "sub" }, "Calcula \xB7 Grafica \xB7 Aprende"), el("p", { class: "lead" }, "Programa elaborado por Willian Rioja Lopez", el("br"), "Basado en el libro de M\xE9todos Num\xE9ricos de Chapra", el("br"), "\xA9 2026")));
@@ -1866,6 +1875,181 @@
       main.append(grid);
     });
   }
+
+  // ---- vista previa de la función (dos gráficas) ----
+  var PREVIEW = {
+    biseccion: { f: "f", pts: ["xl", "xu"], lineas: true },
+    falsa: { f: "f", pts: ["xl", "xu"], lineas: true },
+    newton: { f: "f", pts: ["x0"] },
+    secante: { f: "f", pts: ["x0", "x1"] },
+    muller: { f: "f", pts: ["x0", "x1", "x2"] },
+    puntofijo: { g: "g", pts: ["x0"] },
+    bairstow: { poly: "coef", pts: [] }
+  };
+  var previewCharts = [];
+  function destroyPreview() {
+    previewCharts.forEach((c) => c.destroy());
+    previewCharts = [];
+  }
+  function percentil(arr, p) {
+    const s2 = arr.slice().sort((u, v) => u - v);
+    return s2[Math.min(s2.length - 1, Math.max(0, Math.floor(p * (s2.length - 1))))];
+  }
+  function ventanaGeneral(h, pts) {
+    let a = -10, b = 10;
+    for (const r of [10, 100, 1e3, 1e4]) {
+      a = -r;
+      b = r;
+      let neg = 0, pos = 0;
+      for (let i = 0; i <= 400; i++) {
+        const x = a + (b - a) * i / 400;
+        if (Number.isFinite(h(x))) {
+          if (x < 0) neg++;
+          else pos++;
+        }
+      }
+      if (neg + pos >= 20) {
+        if (neg === 0) a = 0;
+        else if (pos === 0) b = 0;
+        break;
+      }
+    }
+    if (pts.length) {
+      const mn = Math.min(...pts), mx = Math.max(...pts);
+      if (mn < a) a = mn - 0.1 * (b - a);
+      if (mx > b) b = mx + 0.1 * (b - a);
+    }
+    return [a, b];
+  }
+  function yRango(fns, a, b) {
+    const ys = [];
+    for (const F of fns) for (let i = 0; i <= 800; i++) {
+      const y = F(a + (b - a) * i / 800);
+      if (Number.isFinite(y) && Math.abs(y) < 1e100) ys.push(y);
+    }
+    if (!ys.length) return [-1, 1];
+    let lo = Math.min(percentil(ys, 0.05), 0), hi = Math.max(percentil(ys, 0.95), 0);
+    if (hi - lo < 1e-12) {
+      lo -= 1;
+      hi += 1;
+    }
+    const pad = 0.08 * (hi - lo);
+    return [lo - pad, hi + pad];
+  }
+  function raicesEn(h, a, b) {
+    const N = 3e3, out = [];
+    let x0 = a, y0 = h(x0);
+    for (let i = 1; i <= N; i++) {
+      const x1 = a + (b - a) * i / N, y1 = h(x1);
+      if (Number.isFinite(y0) && Number.isFinite(y1)) {
+        if (y0 === 0) out.push(x0);
+        else if (y0 * y1 < 0) {
+          let lo = x0, hi = x1, flo = y0;
+          for (let k = 0; k < 60; k++) {
+            const m = (lo + hi) / 2, fm = h(m);
+            if (!Number.isFinite(fm)) break;
+            if (flo * fm <= 0) hi = m;
+            else {
+              lo = m;
+              flo = fm;
+            }
+          }
+          const r = (lo + hi) / 2, fr = h(r);
+          if (Number.isFinite(fr) && Math.abs(fr) <= 1e-6 * Math.max(1, Math.abs(y0), Math.abs(y1))) out.push(r);
+        }
+      }
+      x0 = x1;
+      y0 = y1;
+    }
+    return out.filter((r, i) => i === 0 || Math.abs(r - out[i - 1]) > (b - a) * 1e-6).slice(0, 12);
+  }
+  function curvaF(F, a, b, ymin, ymax, n = 500) {
+    const pts = [];
+    let prev = null;
+    for (let i = 0; i <= n; i++) {
+      const x = a + (b - a) * i / n;
+      let y = F(x);
+      if (!Number.isFinite(y)) y = null;
+      if (y !== null && prev !== null && Math.abs(y - prev) > 3 * (ymax - ymin)) pts.push({ x, y: null });
+      pts.push({ x, y });
+      prev = y;
+    }
+    return pts;
+  }
+  function especPreview(titulo, d, a, b, y0, y1) {
+    const series = d.curvas.map((c) => ({ label: c.label, points: curvaF(c.F, a, b, y0, y1), line: true, muted: !!c.muted, dash: !!c.dash }));
+    if (!d.sinEje) series.push({ label: "Eje x", points: [{ x: a, y: 0 }, { x: b, y: 0 }], line: true, dash: true, muted: true });
+    const dentro = (x) => Number.isFinite(x) && x >= a && x <= b;
+    if (d.lineas) {
+      ["XL", "XU"].forEach((n, i) => {
+        const x = d.pts[i];
+        if (dentro(x)) series.push({ label: n, points: [{ x, y: y0 }, { x, y: y1 }], line: true, dash: true, accent: true });
+      });
+    } else {
+      const pp = d.pts.filter(dentro).map((x) => ({ x, y: d.hf(x) })).filter((q) => Number.isFinite(q.y));
+      if (pp.length) series.push({ label: "Valores iniciales", points: pp, line: false, accent: true });
+    }
+    const rr = d.raices.filter(dentro).map((r) => ({ x: r, y: d.ry(r) }));
+    if (rr.length) series.push({ label: "Raíz", points: rr, line: false, big: true });
+    return { title: titulo, series, xmin: a, xmax: b, ymin: y0, ymax: y1 };
+  }
+  function actualizarPreview(cfg, fields, host) {
+    destroyPreview();
+    host.innerHTML = "";
+    const leer = (k) => {
+      try {
+        return fields[k].read();
+      } catch (e) {
+        return null;
+      }
+    };
+    const num2 = (k) => {
+      const v = leer(k);
+      return typeof v === "number" ? v : NaN;
+    };
+    const aviso = (t) => host.append(el("h2", {}, "Gráfica de la función"), el("p", { class: "pvhint" }, t));
+    let d;
+    try {
+      if (cfg.f) {
+        const lx = leer(cfg.f);
+        if (!lx) return aviso("Escribe f(x) para ver su gráfica y saber dónde están las raíces.");
+        const f = compileFx(lx);
+        d = { h: f, fns: [f], curvas: [{ label: "f(x)", F: f }], hf: f, ry: () => 0 };
+      } else if (cfg.g) {
+        const lg = leer(cfg.g);
+        if (!lg) return aviso("Escribe g(x) para ver su gráfica.");
+        const g = compileFx(lg), id = (x) => x;
+        d = { h: (x) => g(x) - x, fns: [g, id], curvas: [{ label: "g(x)", F: g }, { label: "y = x", F: id, muted: true, dash: true }], sinEje: true, hf: id, ry: g };
+      } else {
+        const co = leer(cfg.poly);
+        if (!co) return aviso("Escribe los coeficientes para ver la gráfica.");
+        const P = (x) => co.reduce((acc, c) => acc * x + c, 0);
+        d = { h: P, fns: [P], curvas: [{ label: "P(x)", F: P }], hf: P, ry: () => 0 };
+      }
+    } catch (e) {
+      return aviso("No se puede dibujar todavía: " + (e.message || e));
+    }
+    d.pts = cfg.pts.map(num2);
+    d.lineas = !!cfg.lineas;
+    const [a, b] = ventanaGeneral(d.h, d.pts.filter(Number.isFinite));
+    const [y0, y1] = yRango(d.fns, a, b);
+    d.raices = raicesEn(d.h, a, b);
+    host.append(el("h2", {}, "Gráfica de la función"));
+    host.append(el("p", { class: "pvhint" }, d.raices.length ? "Raíces detectadas: " + d.raices.map((r) => "x ≈ " + fmt(r)).join(" · ") + ". Usa la gráfica de zoom para elegir tu intervalo o valor inicial." : "No se detectaron cruces por cero entre " + fmt(a) + " y " + fmt(b) + ". Revisa la función."));
+    const box = el("div", { class: "charts" });
+    host.append(box);
+    drawChart(especPreview("Vista general", d, a, b, y0, y1), box, previewCharts);
+    if (d.raices.length) {
+      let zr = d.raices;
+      if (zr.length > 1 && zr[zr.length - 1] - zr[0] > 0.5 * (b - a)) zr = [zr[0]];
+      const lo = Math.min(...zr), hi = Math.max(...zr);
+      let pad = hi - lo > 0 ? (hi - lo) * 0.25 : Math.max(Math.abs(lo) * 0.5, 0.5);
+      pad = Math.max(pad, 0.25);
+      const za = lo - pad, zb = hi + pad;
+      const [z0, z1] = yRango(d.fns, za, zb);
+      drawChart(especPreview(zr.length > 1 ? "Zoom: por donde pasan las raíces" : "Zoom: por donde pasa la raíz", d, za, zb, z0, z1), box, previewCharts);
+    }
+  }
   var estadoMN = (() => {
     try {
       return JSON.parse(localStorage.getItem("mn-estado") || "{}") || {};
@@ -1875,6 +2059,7 @@
   })();
   function metodo(m) {
     destroyCharts();
+    destroyPreview();
     main.innerHTML = "";
     main.className = "main g-" + m.grupo;
     let built;
@@ -1883,7 +2068,7 @@
     } catch (e) {
       built = buildForm(m, null);
     }
-    const { form, read, snap } = built;
+    const { form, read, snap, fields } = built;
     const guardar = () => {
       try {
         estadoMN[m.id] = snap();
@@ -1922,7 +2107,23 @@
       }
     });
     const g = GRUPOS.find((x) => x.id === m.grupo);
-    main.append(el("div", { class: "crumb" }, el("a", { href: "#/" }, "Inicio"), " \u203A ", g.nombre), el("h1", {}, m.nombre), form, err, out);
+    const cfgPv = PREVIEW[m.id];
+    let pvHost = null;
+    if (cfgPv) {
+      pvHost = el("section", { class: "preview" });
+      let tpv = null;
+      const prog = () => {
+        clearTimeout(tpv);
+        tpv = setTimeout(() => {
+          if (pvHost.isConnected) actualizarPreview(cfgPv, fields, pvHost);
+        }, 350);
+      };
+      ["input", "change"].forEach((t) => form.addEventListener(t, prog));
+      setTimeout(() => {
+        if (pvHost.isConnected) actualizarPreview(cfgPv, fields, pvHost);
+      }, 700);
+    }
+    main.append(el("div", { class: "crumb" }, el("a", { href: "#/" }, "Inicio"), " \u203A ", g.nombre), el("h1", {}, m.nombre), form, err, ...pvHost ? [pvHost] : [], out);
   }
   function route() {
     const id = (location.hash || "#/").slice(2);

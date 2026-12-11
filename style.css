@@ -76,3 +76,5 @@ math-field.mf::part(virtual-keyboard-toggle),math-field.mf::part(menu-toggle){di
 math-field.mf{width:max-content;min-width:100%}
 .kbbtn{margin-top:6px;padding:6px 12px;font-size:13px}
 .chartwrap{background:#fff;border-radius:8px;padding:6px}
+
+.preview{margin-top:18px}.preview h2{margin-top:0}.pvhint{color:var(--mut);font-size:13px;margin:4px 2px 0}
