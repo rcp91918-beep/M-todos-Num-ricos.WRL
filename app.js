@@ -533,10 +533,17 @@
       });
     } };
   }
+  function selectField(inp) {
+    const sel = el("select", {}, ...inp.options.map((o) => el("option", { value: String(o.v) }, o.l)));
+    sel.value = String(inp.def);
+    return { node: labelOf(inp, sel), snap: () => sel.value, read() {
+      return +sel.value;
+    } };
+  }
   function conGuardado(inp, s) {
     const esTexto = (t) => typeof t === "string";
     const esLista = (t) => Array.isArray(t) && t.length > 0;
-    if (inp.type === "fx" || inp.type === "num" || inp.type === "int") return esTexto(s) ? { ...inp, def: s } : inp;
+    if (inp.type === "fx" || inp.type === "num" || inp.type === "int" || inp.type === "select") return esTexto(s) ? { ...inp, def: s } : inp;
     if (inp.type === "sistema") return s && esLista(s.A) && esLista(s.b) ? { ...inp, def: s } : inp;
     if (inp.type === "datos" || inp.type === "coefs") return esLista(s) ? { ...inp, def: s } : inp;
     if (inp.type === "datosMulti") return s && esLista(s.rows) && +s.k >= inp.kMin && +s.k <= inp.kMax ? { ...inp, kDef: +s.k, def: s.rows } : inp;
@@ -548,7 +555,8 @@
     method.inputs.forEach((orig) => {
       const inp = saved && saved[orig.k] !== void 0 ? conGuardado(orig, saved[orig.k]) : orig;
       let f;
-      if (inp.type === "fx") f = mathField(inp);
+      if (inp.type === "select") f = selectField(inp);
+      else if (inp.type === "fx") f = mathField(inp);
       else if (inp.type === "num" || inp.type === "int") f = numField({ ...inp, int: inp.type === "int" });
       else if (inp.type === "sistema") f = sistemaField(inp);
       else if (inp.type === "datos") f = datosField(inp);
@@ -1617,6 +1625,98 @@
     };
   }
 
+  // ../metodos-numericos/js/numerics/edo.js
+  var RKS = {
+    2: { nombre: "Heun (2.º orden)", w: [1, 1], d: 2, f: "yi+1 = yi + (k1 + k2)/2 · h", st: [{ c: [1, 1], a: [[0, [1, 1]]] }] },
+    3: { nombre: "Runge-Kutta de 3.er orden", w: [1, 4, 1], d: 6, f: "yi+1 = yi + (k1 + 4k2 + k3)/6 · h", st: [{ c: [1, 2], a: [[0, [1, 2]]] }, { c: [1, 1], a: [[0, [-1, 1]], [1, [2, 1]]] }] },
+    4: { nombre: "Runge-Kutta de 4.º orden", w: [1, 2, 2, 1], d: 6, f: "yi+1 = yi + (k1 + 2k2 + 2k3 + k4)/6 · h", st: [{ c: [1, 2], a: [[0, [1, 2]]] }, { c: [1, 2], a: [[1, [1, 2]]] }, { c: [1, 1], a: [[2, [1, 1]]] }] },
+    5: { nombre: "Runge-Kutta de 5.º orden (Butcher)", w: [7, 0, 32, 12, 32, 7], d: 90, f: "yi+1 = yi + (7k1 + 32k3 + 12k4 + 32k5 + 7k6)/90 · h", st: [
+      { c: [1, 4], a: [[0, [1, 4]]] },
+      { c: [1, 4], a: [[0, [1, 8]], [1, [1, 8]]] },
+      { c: [1, 2], a: [[1, [-1, 2]], [2, [1, 1]]] },
+      { c: [3, 4], a: [[0, [3, 16]], [3, [9, 16]]] },
+      { c: [1, 1], a: [[0, [-3, 7]], [1, [2, 7]], [2, [12, 7]], [3, [-12, 7]], [4, [8, 7]]] }
+    ] }
+  };
+  var FRAC = { "1/2": "½", "1/4": "¼", "3/4": "¾", "1/8": "⅛" };
+  var frS = (n, d) => d === 1 ? String(n) : FRAC[n + "/" + d] || n + "/" + d;
+  var lblX = (c) => c[0] === c[1] ? "xi+h" : "xi+" + frS(c[0], c[1]) + "h";
+  var lblY = (a) => "yi" + a.map(([j, [n, d]]) => (n < 0 ? "−" : "+") + (Math.abs(n) === d ? "" : frS(Math.abs(n), d) + "·") + "k" + (j + 1) + "·h").join("");
+  function rungeKutta(v) {
+    const cfg = RKS[v.orden];
+    if (!cfg) throw new Error("Elige el orden del método.");
+    const f = compileFx(v.f, ["x", "y"]);
+    const { h, x0, y0, xf } = v;
+    if (!(h > 0)) throw new Error("h debe ser mayor que 0.");
+    if (!(xf > x0)) throw new Error("x final debe ser mayor que x inicial.");
+    const N = Math.floor((xf - x0) / h + 1e-9);
+    if (N < 1) throw new Error("h es mayor que el intervalo: no alcanza ni un paso.");
+    if (N > 2e3) throw new Error("Son " + N + " pasos: demasiados. Aumenta h.");
+    const rows = [], xs = [], ys = [];
+    let y = y0, rompe = false;
+    for (let i = 0; i <= N; i++) {
+      const x = x0 + i * h;
+      const ks = [f(x, y)];
+      const row = [i, x, y, ks[0], ks[0]];
+      cfg.st.forEach((st) => {
+        const xe = x + h * st.c[0] / st.c[1];
+        let acc = 0;
+        st.a.forEach(([j, [n, d]]) => acc += n / d * ks[j]);
+        const ye = y + h * acc;
+        const k = f(xe, ye);
+        ks.push(k);
+        row.push(xe, ye, k, k);
+      });
+      rows.push(row);
+      xs.push(x);
+      ys.push(y);
+      if (!Number.isFinite(y)) {
+        rompe = true;
+        break;
+      }
+      y = y + h * cfg.w.reduce((t, wj, j) => t + wj * ks[j], 0) / cfg.d;
+    }
+    const cols = ["i", "xi", "yi", "f(xi,yi)", "k1"];
+    cfg.st.forEach((st, s2) => {
+      const lx = lblX(st.c), ly = lblY(st.a);
+      cols.push(lx, ly, "f(" + lx + ", " + ly + ")", "k" + (s2 + 2));
+    });
+    const tablas = [{ title: "Tabla de Runge-Kutta", cols, rows, last: rows.length - 1 }];
+    const series = [
+      { label: "y aproximada", points: xs.map((x, i) => ({ x, y: Number.isFinite(ys[i]) ? ys[i] : null })), line: true },
+      { label: "Puntos xi", points: xs.map((x, i) => ({ x, y: Number.isFinite(ys[i]) ? ys[i] : null })), line: false }
+    ];
+    const notes = [cfg.f];
+    if (rompe) notes.push("La solución se salió de rango (valor no finito). Prueba con un h más pequeño.");
+    const xl = xs[xs.length - 1];
+    if (Math.abs(xl - xf) > 1e-9 * Math.max(1, Math.abs(xf))) notes.push("h no divide exacto el intervalo: el último paso llega a x = " + fmt(xl) + " y no a " + fmt(xf) + ".");
+    if (v.exacta && v.exacta.trim()) {
+      const ex = compileFx(v.exacta);
+      const ye = xs.map(ex);
+      const cr = [];
+      xs.forEach((x, i) => {
+        const err = ye[i] - ys[i];
+        cr.push([i, x, ys[i], ye[i], Math.abs(err), ye[i] === 0 ? null : { pct: Math.abs(err / ye[i]) * 100 }]);
+      });
+      tablas.push({ title: "Comparación con la solución exacta", cols: ["i", "xi", "y aproximada", "y exacta", "|Error|", "Error relativo"], rows: cr, last: -1, compact: true });
+      const fino = [];
+      for (let q = 0; q <= 200; q++) {
+        const x = x0 + (xl - x0) * q / 200;
+        const yy = ex(x);
+        fino.push({ x, y: Number.isFinite(yy) ? yy : null });
+      }
+      series.unshift({ label: "Solución exacta", points: fino, line: true, muted: true, dash: true });
+    }
+    const yN = ys[ys.length - 1];
+    return {
+      summary: [["Método", cfg.nombre], ["h", h], ["Número de pasos", rows.length - 1], ["x final alcanzado", xl], ["y(x final)", yN]],
+      converged: !rompe,
+      tables: tablas,
+      charts: [{ title: "Solución de la ecuación diferencial", series, xlabel: "x", ylabel: "y" }],
+      notes
+    };
+  }
+
   // ../metodos-numericos/js/methods.js
   var fx = (k, label, def, extra = {}) => ({ type: "fx", k, label, def, ...extra });
   var num = (k, label, def, extra = {}) => ({ type: "num", k, label, def, ...extra });
@@ -1630,7 +1730,8 @@
     { id: "raices", num: 1, nombre: "Ra\xEDces de ecuaciones" },
     { id: "sistemas", num: 2, nombre: "Sistemas de ecuaciones lineales" },
     { id: "ajuste", num: 3, nombre: "Ajuste de curvas" },
-    { id: "integracion", num: 4, nombre: "Integraci\xF3n num\xE9rica" }
+    { id: "integracion", num: 4, nombre: "Integraci\xF3n num\xE9rica" },
+    { id: "edo", num: 5, nombre: "Ecuaciones diferenciales" }
   ];
   var METODOS = [
     /* ---- raíces ---- */
@@ -1828,11 +1929,27 @@
       desc: "2 a 6 segmentos",
       inputs: integ(),
       run: newtonCotesAbiertas
+    },
+    {
+      id: "rk",
+      grupo: "edo",
+      nombre: "Runge-Kutta",
+      desc: "2.\xBA a 5.\xBA orden",
+      inputs: [
+        { type: "select", k: "orden", label: "Orden del m\xE9todo", def: 4, options: [{ v: 2, l: "2.\xBA orden (Heun)" }, { v: 3, l: "3.er orden" }, { v: 4, l: "4.\xBA orden" }, { v: 5, l: "5.\xBA orden (Butcher)" }] },
+        fx("f", "f(x, y)   donde y\u2032 = f(x, y)", "y-x^{2}+1"),
+        num("h", "Tama\xF1o de paso h", 0.2, { min: 0 }),
+        num("x0", "x inicial", 0),
+        num("y0", "y inicial  y(x\u2080)", 0.5),
+        num("xf", "x final", 2),
+        fx("exacta", "Soluci\xF3n exacta y(x)  (opcional, para comparar)", "", { optional: true })
+      ],
+      run: rungeKutta
     }
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.1";
+  var VERSION = "2.2";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -1861,7 +1978,7 @@
       METODOS.filter((m) => m.grupo === g.id).forEach((m) => nav.append(el("a", { class: "g-" + m.grupo, href: "#/" + m.id, "data-id": m.id }, m.nombre)));
     });
   }
-  var ICONOS = { raices: "\u221A", sistemas: "\u25A6", ajuste: "\u223F", integracion: "\u222B" };
+  var ICONOS = { raices: "\u221A", sistemas: "\u25A6", ajuste: "\u223F", integracion: "\u222B", edo: "y\u2032" };
   function home() {
     destroyCharts();
     destroyPreview();
@@ -2275,9 +2392,6 @@
         });
       });
     }).catch(() => {
-    });
-    navigator.serviceWorker.ready.then(() => {
-      $("#offline").textContent = "Lista para usar sin internet";
     });
   }
   $("#update").addEventListener("click", () => location.reload());
