@@ -630,6 +630,37 @@
         plugins: { legend: { labels: { usePointStyle: true, boxWidth: 8, color: "#1f2937" } } }
       },
       plugins: [{
+        id: "guiaInterp",
+        afterDatasetsDraw(chart) {
+          const g = spec.guia;
+          if (!g) return;
+          const { ctx, chartArea: a, scales: { x: sx, y: sy } } = chart;
+          const px = sx.getPixelForValue(g.x), py = sy.getPixelForValue(g.y);
+          if (px < a.left || px > a.right || py < a.top || py > a.bottom) return;
+          ctx.save();
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(px, a.bottom);
+          ctx.lineTo(px, py);
+          ctx.lineTo(a.left, py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = "bold 12px sans-serif";
+          ctx.fillStyle = "#b45309";
+          const tx = "x = " + g.tx, ty = "y = " + g.ty;
+          const wx = ctx.measureText(tx).width, wy = ctx.measureText(ty).width;
+          ctx.textBaseline = "bottom";
+          const der = px + 5 + wx <= a.right;
+          ctx.textAlign = der ? "left" : "right";
+          ctx.fillText(tx, der ? px + 5 : px - 5, a.bottom - 4);
+          ctx.textAlign = "left";
+          ctx.textBaseline = py - 16 < a.top ? "top" : "bottom";
+          ctx.fillText(ty, a.left + 4, py + (py - 16 < a.top ? 3 : -3));
+          ctx.restore();
+        }
+      }, {
         id: "fondoBlanco",
         beforeDraw(chart) {
           const { ctx, width, height } = chart;
@@ -1400,7 +1431,8 @@
           { label: "Polinomio", points: pts, line: true },
           { label: "Puntos", points: x.map((t, i) => ({ x: t, y: y[i] })), line: false, big: true },
           { label: "x buscado", points: [{ x: xp, y: res }], line: false, accent: true, big: true }
-        ]
+        ],
+        guia: { x: xp, y: res, tx: fmt(xp), ty: fmt(res) }
       }],
       notes: []
     };
@@ -1434,7 +1466,8 @@
           { label: "Polinomio", points: pts, line: true },
           { label: "Puntos", points: x.map((t, i) => ({ x: t, y: y[i] })), line: false, big: true },
           { label: "x buscado", points: [{ x: xp, y: res }], line: false, accent: true, big: true }
-        ]
+        ],
+        guia: { x: xp, y: res, tx: fmt(xp), ty: fmt(res) }
       }],
       notes: []
     };
@@ -1627,6 +1660,7 @@
 
   // ../metodos-numericos/js/numerics/edo.js
   var RKS = {
+    1: { nombre: "Euler (1.er orden)", w: [1], d: 1, f: "yi+1 = yi + k1 · h", st: [] },
     2: { nombre: "Heun (2.º orden)", w: [1, 1], d: 2, f: "yi+1 = yi + (k1 + k2)/2 · h", st: [{ c: [1, 1], a: [[0, [1, 1]]] }] },
     3: { nombre: "Runge-Kutta de 3.er orden", w: [1, 4, 1], d: 6, f: "yi+1 = yi + (k1 + 4k2 + k3)/6 · h", st: [{ c: [1, 2], a: [[0, [1, 2]]] }, { c: [1, 1], a: [[0, [-1, 1]], [1, [2, 1]]] }] },
     4: { nombre: "Runge-Kutta de 4.º orden", w: [1, 2, 2, 1], d: 6, f: "yi+1 = yi + (k1 + 2k2 + 2k3 + k4)/6 · h", st: [{ c: [1, 2], a: [[0, [1, 2]]] }, { c: [1, 2], a: [[1, [1, 2]]] }, { c: [1, 1], a: [[2, [1, 1]]] }] },
@@ -1636,6 +1670,14 @@
       { c: [1, 2], a: [[1, [-1, 2]], [2, [1, 1]]] },
       { c: [3, 4], a: [[0, [3, 16]], [3, [9, 16]]] },
       { c: [1, 1], a: [[0, [-3, 7]], [1, [2, 7]], [2, [12, 7]], [3, [-12, 7]], [4, [8, 7]]] }
+    ] },
+    6: { nombre: "Runge-Kutta de 6.\xBA orden (Butcher)", w: [11, 0, 81, 81, -32, -32, 11], d: 120, f: "yi+1 = yi + (11k1 + 81k3 + 81k4 − 32k5 − 32k6 + 11k7)/120 · h", st: [
+      { c: [1, 3], a: [[0, [1, 3]]] },
+      { c: [2, 3], a: [[1, [2, 3]]] },
+      { c: [1, 3], a: [[0, [1, 12]], [1, [1, 3]], [2, [-1, 12]]] },
+      { c: [1, 2], a: [[0, [-1, 16]], [1, [9, 8]], [2, [-3, 16]], [3, [-3, 8]]] },
+      { c: [1, 2], a: [[1, [9, 8]], [2, [-3, 8]], [3, [-3, 4]], [4, [1, 2]]] },
+      { c: [1, 1], a: [[0, [9, 44]], [1, [-9, 11]], [2, [63, 44]], [3, [18, 11]], [5, [-16, 11]]] }
     ] }
   };
   var FRAC = { "1/2": "½", "1/4": "¼", "3/4": "¾", "1/8": "⅛" };
@@ -1934,9 +1976,9 @@
       id: "rk",
       grupo: "edo",
       nombre: "Runge-Kutta",
-      desc: "2.\xBA a 5.\xBA orden",
+      desc: "1.er a 6.\xBA orden",
       inputs: [
-        { type: "select", k: "orden", label: "Orden del m\xE9todo", def: 4, options: [{ v: 2, l: "2.\xBA orden (Heun)" }, { v: 3, l: "3.er orden" }, { v: 4, l: "4.\xBA orden" }, { v: 5, l: "5.\xBA orden (Butcher)" }] },
+        { type: "select", k: "orden", label: "Orden del m\xE9todo", def: 4, options: [{ v: 1, l: "1.er orden (Euler)" }, { v: 2, l: "2.\xBA orden (Heun)" }, { v: 3, l: "3.er orden" }, { v: 4, l: "4.\xBA orden" }, { v: 5, l: "5.\xBA orden (Butcher)" }, { v: 6, l: "6.\xBA orden (Butcher)" }] },
         fx("f", "f(x, y)   donde y\u2032 = f(x, y)", "y-x^{2}+1"),
         num("h", "Tama\xF1o de paso h", 0.2, { min: 0 }),
         num("x0", "x inicial", 0),
@@ -1949,7 +1991,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.2";
+  var VERSION = "2.3";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
