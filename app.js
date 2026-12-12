@@ -711,24 +711,31 @@
     } }, "Copiar para Excel");
     const relleno = el("div", { class: "relleno" });
     const box = el("div", { class: "scroll" }, table, relleno);
-    const fijable = t.rows.length > 6;
+    const fijable = t.rows.length > 5;
     let fijo = false;
     try {
       fijo = localStorage.getItem("mn-fijar") === "1";
     } catch (_) {
     }
     const pin = el("button", { type: "button", class: "ghost pin", "aria-pressed": "false" }, "");
+    // efecto pergamino: con los títulos fijos, las filas se enrollan hasta que quedan FILAS_VISIBLES
+    const FILAS_VISIBLES = 5;
     const medir = () => {
-      if (!fijo) return;
+      if (!fijo || !box.offsetHeight) return;
       const th = table.querySelector("thead th");
       if (th) box.style.setProperty("--w1", th.getBoundingClientRect().width + "px");
+      const pos = box.scrollTop;
       relleno.style.display = "none";
-      if (box.scrollHeight > box.clientHeight + 2) {
+      box.style.height = "";
+      const filas = table.querySelectorAll("tbody tr");
+      if (filas.length > FILAS_VISIBLES) {
+        box.style.height = box.offsetHeight + "px";
         const hh = table.querySelector("thead").getBoundingClientRect().height;
-        const rh = table.querySelector("tbody tr:last-child").getBoundingClientRect().height;
-        relleno.style.height = Math.max(0, box.clientHeight - hh - rh) + "px";
+        const resto = filas[filas.length - 1].getBoundingClientRect().bottom - filas[filas.length - FILAS_VISIBLES].getBoundingClientRect().top;
+        relleno.style.height = Math.max(0, box.clientHeight - hh - resto) + "px";
         relleno.style.display = "block";
       }
+      box.scrollTop = pos;
     };
     const aplicar = () => {
       box.classList.toggle("fijo", fijo);
@@ -737,6 +744,7 @@
       pin.setAttribute("aria-pressed", fijo ? "true" : "false");
       pin.textContent = fijo ? "\u{1F4CC} Fijado" : "\u{1F4CC} Fijar t\xEDtulos";
       relleno.style.display = "none";
+      box.style.height = "";
       medir();
     };
     pin.onclick = () => {
@@ -2536,7 +2544,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.6";
+  var VERSION = "2.7";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
