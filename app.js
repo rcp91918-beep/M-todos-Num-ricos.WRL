@@ -2230,10 +2230,15 @@
     { id: "integracion", num: 5, nombre: "Integraci\xF3n y diferenciaci\xF3n" },
     { id: "edo", num: 6, nombre: "Ecuaciones diferenciales" }
   ];
+  // REGLA: si cambia el cálculo, las casillas o el ejemplo de un método,
+  // revise y actualice también su "ayuda". Un método nuevo necesita su "ayuda".
+  // La lista de datos y el ejemplo se arman solos desde "inputs".
   var METODOS = [
     /* ---- raíces ---- */
     {
       id: "biseccion",
+      // ¿Cambió este método? Actualice su "ayuda" y la función biseccion().
+      ayuda: { para: 'Halla una raíz partiendo el intervalo por la mitad. Lento pero seguro.', formula: 'XR = (XL + XU) / 2', ojo: 'f(XL) y f(XU) deben tener signo opuesto y XL < XU.' },
       grupo: "raices",
       nombre: "Bisecci\xF3n",
       desc: "intervalo [XL, XU]",
@@ -2242,6 +2247,8 @@
     },
     {
       id: "falsa",
+      // ¿Cambió este método? Actualice su "ayuda" y la función falsaPosicion().
+      ayuda: { para: 'Halla una raíz uniendo con una recta los extremos del intervalo.', formula: 'XR = XU − f(XU)·(XL − XU) / (f(XL) − f(XU))', ojo: 'f(XL) y f(XU) deben tener signo opuesto.' },
       grupo: "raices",
       nombre: "Falsa posici\xF3n",
       desc: "intervalo [XL, XU]",
@@ -2250,6 +2257,8 @@
     },
     {
       id: "puntofijo",
+      // ¿Cambió este método? Actualice su "ayuda" y la función puntoFijo().
+      ayuda: { para: 'Halla una raíz despejando x = g(x) e iterando.', formula: 'X(i+1) = g(Xi)', ojo: 'Si diverge, pruebe otro despeje de g(x) u otro x₀. f(x) solo sirve para la gráfica.' },
       grupo: "raices",
       nombre: "Punto fijo",
       desc: "g(x) y x\u2080",
@@ -2258,6 +2267,8 @@
     },
     {
       id: "newton",
+      // ¿Cambió este método? Actualice su "ayuda" y la función newtonRaphson().
+      ayuda: { para: 'Halla una raíz con la tangente. Rápido, pero puede no converger.', formula: 'X(i+1) = Xi − f(Xi) / f′(Xi)', ojo: 'Falla si f′(x) = 0. Si deja f′(x) vacía, se deriva sola.' },
       grupo: "raices",
       nombre: "Newton-Raphson",
       desc: "f(x), f\u2032(x), x\u2080",
@@ -2266,6 +2277,8 @@
     },
     {
       id: "secante",
+      // ¿Cambió este método? Actualice su "ayuda" y la función secante().
+      ayuda: { para: 'Como Newton, pero sin derivada: usa dos puntos.', formula: 'X(i+1) = Xi − f(Xi)·(X(i−1) − Xi) / (f(X(i−1)) − f(Xi))', ojo: 'Falla si f tiene el mismo valor en los dos puntos.' },
       grupo: "raices",
       nombre: "Secante",
       desc: "x\u208B\u2081 y x\u2080",
@@ -2274,6 +2287,8 @@
     },
     {
       id: "muller",
+      // ¿Cambió este método? Actualice su "ayuda" y la función muller().
+      ayuda: { para: 'Halla una raíz con una parábola por tres puntos.', formula: 'parábola a·h² + b·h + c por X0, X1, X2', ojo: 'Use tres valores distintos. Solo calcula raíces reales.' },
       grupo: "raices",
       nombre: "M\xFCller",
       desc: "3 valores iniciales",
@@ -2282,6 +2297,8 @@
     },
     {
       id: "bairstow",
+      // ¿Cambió este método? Actualice su "ayuda" y la función bairstow().
+      ayuda: { para: 'Halla todas las raíces de un polinomio, reales y complejas.', formula: 'factor cuadrático x² − r·x − s', ojo: 'Si el determinante es cero, cambie r₀ y s₀.' },
       grupo: "raices",
       nombre: "Bairstow",
       desc: "coeficientes del polinomio",
@@ -2291,6 +2308,8 @@
     /* ---- sistemas ---- */
     {
       id: "lu",
+      // ¿Cambió este método? Actualice su "ayuda" y la función descomposicionLU().
+      ayuda: { para: 'Resuelve A·X = B factorizando A.', formula: 'A = L·U;  L·D = B;  U·X = D', ojo: 'No usa pivoteo: con pivote cero, reordene las ecuaciones.' },
       grupo: "sistemas",
       nombre: "Descomposici\xF3n LU",
       desc: "de 3\xD73 hasta 10\xD710",
@@ -2299,6 +2318,8 @@
     },
     {
       id: "cholesky",
+      // ¿Cambió este método? Actualice su "ayuda" y la función cholesky().
+      ayuda: { para: 'Resuelve sistemas con matriz simétrica.', formula: 'A = L·Lᵀ', ojo: 'A debe ser simétrica y definida positiva.' },
       grupo: "sistemas",
       nombre: "Cholesky",
       desc: "matriz sim\xE9trica",
@@ -2307,6 +2328,8 @@
     },
     {
       id: "thomas",
+      // ¿Cambió este método? Actualice su "ayuda" y la función thomas().
+      ayuda: { para: 'Resuelve sistemas tridiagonales.', formula: 'factorización L·U sobre las tres diagonales', ojo: 'Fuera de las tres diagonales todo debe ser 0.' },
       grupo: "sistemas",
       nombre: "Thomas (tridiagonal)",
       desc: "matriz tridiagonal",
@@ -2315,6 +2338,8 @@
     },
     {
       id: "gseidel",
+      // ¿Cambió este método? Actualice su "ayuda" y la función gaussSeidel().
+      ayuda: { para: 'Resuelve el sistema iterando y usando de inmediato cada valor nuevo.', formula: 'xi = (bi − Σ aij·xj) / aii', ojo: 'La diagonal no puede tener ceros. Converge mejor si es dominante.' },
       grupo: "sistemas",
       nombre: "Gauss-Seidel",
       desc: "m\xE9todo iterativo",
@@ -2323,6 +2348,8 @@
     },
     {
       id: "gausspiv",
+      // ¿Cambió este método? Actualice su "ayuda" y la función eliminar().
+      ayuda: { para: 'Resuelve por eliminación, con pivoteo parcial.', formula: 'eliminación y sustitución hacia atrás', ojo: 'Si la matriz es singular no hay solución única.' },
       grupo: "sistemas",
       nombre: "Gauss con pivoteo",
       desc: "eliminaci\xF3n gaussiana",
@@ -2331,6 +2358,8 @@
     },
     {
       id: "gaussjordan",
+      // ¿Cambió este método? Actualice su "ayuda" y la función eliminar().
+      ayuda: { para: 'Resuelve anulando arriba y abajo de la diagonal.', formula: '[A | B] → [I | X]', ojo: 'Si la matriz es singular no hay solución única.' },
       grupo: "sistemas",
       nombre: "Gauss-Jordan",
       desc: "elimina arriba y abajo",
@@ -2339,6 +2368,8 @@
     },
     {
       id: "inversa",
+      // ¿Cambió este método? Actualice su "ayuda" y la función inversa().
+      ayuda: { para: 'Calcula la inversa, el determinante y la solución.', formula: '[A | I] → [I | A⁻¹];  X = A⁻¹·B', ojo: 'Una matriz singular no tiene inversa.' },
       grupo: "sistemas",
       nombre: "Matriz inversa",
       desc: "A\u207B\xB9 y determinante",
@@ -2347,6 +2378,8 @@
     },
     {
       id: "jacobi",
+      // ¿Cambió este método? Actualice su "ayuda" y la función jacobi().
+      ayuda: { para: 'Resuelve iterando con los valores de la iteración anterior.', formula: 'xi = (bi − Σ aij·xj anterior) / aii', ojo: 'La diagonal no puede tener ceros. Converge mejor si es dominante.' },
       grupo: "sistemas",
       nombre: "Jacobi",
       desc: "m\xE9todo iterativo",
@@ -2356,6 +2389,8 @@
     /* ---- optimización ---- */
     {
       id: "aurea",
+      // ¿Cambió este método? Actualice su "ayuda" y la función seccionAurea().
+      ayuda: { para: 'Busca un máximo o mínimo en un intervalo.', formula: 'd = 0.618·(XU − XL);  X1 = XL + d;  X2 = XU − d', ojo: 'El intervalo debe contener un solo óptimo.' },
       grupo: "optim",
       nombre: "Secci\xF3n \xE1urea",
       desc: "intervalo [XL, XU]",
@@ -2364,6 +2399,8 @@
     },
     {
       id: "parabolica",
+      // ¿Cambió este método? Actualice su "ayuda" y la función parabolica().
+      ayuda: { para: 'Busca un óptimo ajustando parábolas.', formula: 'X3 = vértice de la parábola por X0, X1, X2', ojo: 'Debe cumplirse X0 < X1 < X2.' },
       grupo: "optim",
       nombre: "Interpolaci\xF3n parab\xF3lica",
       desc: "tres puntos X0, X1, X2",
@@ -2372,6 +2409,8 @@
     },
     {
       id: "newtonopt",
+      // ¿Cambió este método? Actualice su "ayuda" y la función newtonOpt().
+      ayuda: { para: 'Busca un óptimo donde f′(x) = 0.', formula: 'X(i+1) = Xi − f′(Xi) / f″(Xi)', ojo: 'Falla si f″(x) = 0. El signo de f″ indica máximo o mínimo.' },
       grupo: "optim",
       nombre: "Newton (optimizaci\xF3n)",
       desc: "f\u2032(x)=0 con f\u2033(x)",
@@ -2381,6 +2420,8 @@
     /* ---- ajuste de curvas ---- */
     {
       id: "reglineal",
+      // ¿Cambió este método? Actualice su "ayuda" y la función regresionLineal().
+      ayuda: { para: 'Ajusta una recta a los datos.', formula: 'y = a0 + a1·x', ojo: 'No todos los Xi pueden ser iguales.' },
       grupo: "ajuste",
       nombre: "Regresi\xF3n lineal",
       desc: "puntos (x, y)",
@@ -2389,6 +2430,8 @@
     },
     {
       id: "regmultiple",
+      // ¿Cambió este método? Actualice su "ayuda" y la función regresionMultiple().
+      ayuda: { para: 'Ajusta Y en función de varias variables.', formula: 'y = a0 + a1·x1 + a2·x2 + …', ojo: 'Necesita más puntos que variables. Columnas: primero Y, luego X.' },
       grupo: "ajuste",
       nombre: "Regresi\xF3n lineal m\xFAltiple",
       desc: "Y(x\u2081, x\u2082, \u2026)",
@@ -2397,6 +2440,8 @@
     },
     {
       id: "regpoli",
+      // ¿Cambió este método? Actualice su "ayuda" y la función regresionPolinomial().
+      ayuda: { para: 'Ajusta un polinomio de grado m.', formula: 'y = a0 + a1·x + … + am·x^m', ojo: 'Necesita al menos m + 1 puntos.' },
       grupo: "ajuste",
       nombre: "Regresi\xF3n polinomial",
       desc: "grado m",
@@ -2405,6 +2450,8 @@
     },
     {
       id: "newton3",
+      // ¿Cambió este método? Actualice su "ayuda" y la función newtonInterpolacion().
+      ayuda: { para: 'Interpola con 4 puntos por diferencias divididas.', formula: 'f(x) ≈ b0 + b1(x−x0) + b2(x−x0)(x−x1) + …', ojo: 'Los Xi no se repiten. Si escribe f(x), reemplaza los F(xi) al calcular.' },
       grupo: "ajuste",
       nombre: "Interpolaci\xF3n de Newton (3.er grado)",
       desc: "4 puntos",
@@ -2413,6 +2460,8 @@
     },
     {
       id: "newton4",
+      // ¿Cambió este método? Actualice su "ayuda" y la función newtonInterpolacion().
+      ayuda: { para: 'Interpola con 5 puntos por diferencias divididas.', formula: 'f(x) ≈ b0 + b1(x−x0) + b2(x−x0)(x−x1) + …', ojo: 'Los Xi no se repiten. Si escribe f(x), reemplaza los F(xi) al calcular.' },
       grupo: "ajuste",
       nombre: "Interpolaci\xF3n de Newton (4.\xBA grado)",
       desc: "5 puntos",
@@ -2421,6 +2470,8 @@
     },
     {
       id: "lagrange",
+      // ¿Cambió este método? Actualice su "ayuda" y la función lagrangeInterpolacion().
+      ayuda: { para: 'Interpola sin armar tabla de diferencias.', formula: 'P(x) = Σ Li(x)·F(xi)', ojo: 'Los Xi no se repiten y ninguna casilla puede quedar vacía.' },
       grupo: "ajuste",
       nombre: "Interpolaci\xF3n de Lagrange",
       desc: "puntos (x, y)",
@@ -2430,6 +2481,8 @@
     /* ---- integración ---- */
     {
       id: "trapecio",
+      // ¿Cambió este método? Actualice su "ayuda" y la función trapecioMultiple().
+      ayuda: { para: 'Integra con trapecios.', formula: 'I = h/2·[f0 + 2·Σfi + fn]', ojo: 'Debe cumplirse a < b.' },
       grupo: "integracion",
       nombre: "Trapecio m\xFAltiple",
       desc: "f(x), a, b, n",
@@ -2438,6 +2491,8 @@
     },
     {
       id: "simpson13s",
+      // ¿Cambió este método? Actualice su "ayuda" y la función simpson13Simple().
+      ayuda: { para: 'Integra con una parábola.', formula: 'I = h/3·[f0 + 4f1 + f2]', ojo: 'Debe cumplirse a < b.' },
       grupo: "integracion",
       nombre: "Simpson 1/3 simple",
       desc: "f(x), a, b",
@@ -2446,6 +2501,8 @@
     },
     {
       id: "simpson13m",
+      // ¿Cambió este método? Actualice su "ayuda" y la función simpson13Multiple().
+      ayuda: { para: 'Integra con varias parábolas.', formula: 'I = h/3·[f0 + 4·Σimpares + 2·Σpares + fn]', ojo: 'n debe ser par.' },
       grupo: "integracion",
       nombre: "Simpson 1/3 m\xFAltiple",
       desc: "f(x), a, b, n par",
@@ -2454,6 +2511,8 @@
     },
     {
       id: "simpson38",
+      // ¿Cambió este método? Actualice su "ayuda" y la función simpson38().
+      ayuda: { para: 'Integra con una cúbica.', formula: 'I = 3h/8·[f0 + 3f1 + 3f2 + f3]', ojo: 'Debe cumplirse a < b.' },
       grupo: "integracion",
       nombre: "Simpson 3/8",
       desc: "f(x), a, b",
@@ -2462,6 +2521,8 @@
     },
     {
       id: "romberg",
+      // ¿Cambió este método? Actualice su "ayuda" y la función romberg().
+      ayuda: { para: 'Mejora el trapecio por extrapolación.', formula: 'I(j,k) = [4^(k−1)·I(j+1,k−1) − I(j,k−1)] / (4^(k−1) − 1)', ojo: 'Niveles entre 2 y 8.' },
       grupo: "integracion",
       nombre: "Romberg",
       desc: "tabla de extrapolaci\xF3n",
@@ -2470,6 +2531,8 @@
     },
     {
       id: "gauss",
+      // ¿Cambió este método? Actualice su "ayuda" y la función gaussLegendre().
+      ayuda: { para: 'Integra eligiendo los puntos de mayor precisión (2 a 5).', formula: 'I ≈ (b−a)/2·Σ wi·f(xi)', ojo: 'Debe cumplirse a < b.' },
       grupo: "integracion",
       nombre: "Gauss-Legendre",
       desc: "2 a 5 puntos",
@@ -2478,6 +2541,8 @@
     },
     {
       id: "abiertas",
+      // ¿Cambió este método? Actualice su "ayuda" y la función newtonCotesAbiertas().
+      ayuda: { para: 'Integra sin evaluar en los extremos a y b.', formula: 'fórmulas de Newton-Cotes abiertas', ojo: 'Debe cumplirse a < b.' },
       grupo: "integracion",
       nombre: "Newton-Cotes abiertas",
       desc: "2 a 6 segmentos",
@@ -2486,6 +2551,8 @@
     },
     {
       id: "diferenciacion",
+      // ¿Cambió este método? Actualice su "ayuda" y la función diferenciacion().
+      ayuda: { para: 'Calcula f′ y f″ a partir de una tabla de puntos.', formula: 'diferencias adelante, atrás o centradas', ojo: 'Xi igualmente espaciados; el x a derivar debe estar en la tabla. F(Xi) puede quedar vacío si escribe f(x).' },
       grupo: "integracion",
       nombre: "Diferenciación numérica",
       desc: "tabla de puntos, f′ y f″",
@@ -2499,6 +2566,8 @@
     },
     {
       id: "rk",
+      // ¿Cambió este método? Actualice su "ayuda" y la función rungeKutta().
+      ayuda: { para: 'Resuelve y′ = f(x, y) paso a paso.', formula: 'y(i+1) = yi + promedio de pendientes k · h', ojo: 'h > 0, x final mayor que el inicial y máximo 2000 pasos.' },
       grupo: "edo",
       nombre: "Runge-Kutta",
       desc: "1.er a 6.\xBA orden",
@@ -2515,6 +2584,8 @@
     },
     {
       id: "edosis",
+      // ¿Cambió este método? Actualice su "ayuda" y la función edoSistema().
+      ayuda: { para: 'Resuelve hasta 4 ecuaciones diferenciales juntas.', formula: 'Runge-Kutta aplicado a cada incógnita', ojo: 'Escriba las ecuaciones en orden y el valor inicial de cada una. Variables: t, x, y, z, w.' },
       grupo: "edo",
       nombre: "Sistemas de EDO",
       desc: "hasta 4 ecuaciones, 1.er a 6.\xBA orden",
@@ -2537,7 +2608,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.8";
+  var VERSION = "2.9";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -2762,6 +2833,65 @@
       return {};
     }
   })();
+  // ---- hoja de ayuda ----
+  function textoEjemplo(inp) {
+    const d = inp.def;
+    if (inp.type === "fx") {
+      if (!d) return "vacío";
+      try {
+        return compileFx(d).node.toString({ parenthesis: "auto" });
+      } catch (e) {
+        return d;
+      }
+    }
+    if (inp.type === "select") return (inp.options.find((o) => o.v === d) || {}).l;
+    if (inp.type === "sistema") return "sistema " + d.b.length + " × " + d.b.length + " ya cargado";
+    if (inp.type === "datos" || inp.type === "datosMulti") return d.length + " puntos ya cargados";
+    if (inp.type === "coefs") return d.join(", ");
+    return d === "" || d == null ? "vacío" : String(d);
+  }
+  function abrirAyuda(m) {
+    document.querySelector("#ayuda")?.remove();
+    const dlg = el("dialog", { id: "ayuda", class: "hoja" });
+    const cerrar = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    const probar = () => {
+      cerrar();
+      delete estadoMN[m.id];
+      metodo(m);
+      document.querySelector("form.form").requestSubmit();
+    };
+    const imprimir = () => {
+      dlg.close();
+      dlg.show();
+      document.body.classList.add("imprimir-ayuda");
+      window.addEventListener("afterprint", () => {
+        document.body.classList.remove("imprimir-ayuda");
+        if (dlg.isConnected) {
+          dlg.close();
+          dlg.showModal();
+        }
+      }, { once: true });
+      window.print();
+    };
+    const boton = (t, f, c = "ghost") => el("button", { type: "button", class: c, onclick: f }, t);
+    dlg.append(
+      el("div", { class: "hcab" }, el("h2", {}, "Cómo usar: " + m.nombre), boton("✕", cerrar)),
+      el("h3", {}, "Para qué sirve"), el("p", {}, m.ayuda.para),
+      el("h3", {}, "Fórmula"), el("p", { class: "hformula" }, m.ayuda.formula),
+      el("h3", {}, "Qué datos colocar (con su ejemplo)"),
+      el("table", {}, ...m.inputs.map((i) => el("tr", {}, el("th", {}, i.label), el("td", {}, el("b", {}, i.optional ? "Opcional. " : "Obligatorio. "), "Ejemplo: " + textoEjemplo(i), i.hint ? el("small", {}, i.hint) : null)))),
+      el("h3", {}, "Tenga en cuenta"), el("p", {}, m.ayuda.ojo),
+      el("div", { class: "hbotones" }, boton("Cargar ejemplo y calcular", probar, "primary"), boton("Guardar como PDF", imprimir), boton("Cerrar", cerrar)),
+      el("small", {}, "“Cargar ejemplo” reemplaza los datos que usted escribió en este método.")
+    );
+    dlg.addEventListener("cancel", () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
+    dlg.scrollTop = 0;
+  }
   function metodo(m) {
     destroyCharts();
     destroyPreview();
@@ -2828,9 +2958,10 @@
         if (pvHost.isConnected) actualizarPreview(cfgPv, fields, pvHost);
       }, 700);
     }
-    main.append(el("div", { class: "crumb" }, el("a", { href: "#/" }, "Inicio"), " \u203A ", g.nombre), el("h1", {}, m.nombre), form, err, ...pvHost ? [pvHost] : [], out);
+    main.append(el("div", { class: "crumb" }, el("a", { href: "#/" }, "Inicio"), " \u203A ", g.nombre), el("div", { class: "titulo" }, el("h1", {}, m.nombre), m.ayuda ? el("button", { type: "button", class: "ghost ayudabtn", onclick: () => abrirAyuda(m) }, "❔ Ayuda") : null), form, err, ...pvHost ? [pvHost] : [], out);
   }
   function route() {
+    document.querySelector("#ayuda")?.remove();
     const id = (location.hash || "#/").slice(2);
     const m = METODOS.find((x) => x.id === id);
     nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.id === id));
