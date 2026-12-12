@@ -2034,12 +2034,14 @@
     const cfg = RKS[v.orden];
     if (!cfg) throw new Error("Elige el orden del m\xE9todo.");
     const fs = [], y0 = [];
+    const cuenta = [1, 2, 3, 4].filter((j) => v["f" + j] && String(v["f" + j]).trim()).length;
+    const nombres = ["x", "y1", "y2", "y3", "y4", "y", "z", "w", "u"];
     for (let j = 1; j <= 4; j++) {
       const t = v["f" + j];
       if (t && String(t).trim()) {
         const yv = v["y" + j];
         if (yv == null || !Number.isFinite(yv)) throw new Error("Falta el valor inicial y" + j + "(x₀).");
-        fs.push(compileFx(t, ["x", "y1", "y2", "y3", "y4"]));
+        fs.push(compileFx(t, nombres));
         y0.push(yv);
       } else if (v["y" + j] != null && Number.isFinite(v["y" + j])) throw new Error("Escribiste y" + j + " inicial pero no la ecuaci\xF3n " + j + ".");
     }
@@ -2054,7 +2056,16 @@
     if (N > 2e3) throw new Error("Son " + N + " pasos: demasiados. Aumenta h.");
     const F = (x, y) => {
       const a = [x, ...y, 0, 0, 0, 0].slice(0, 5);
-      return fs.map((g) => g(...a));
+      a.push(a[1], a[2], a[3], a[4]);
+      return fs.map((g, q) => {
+        try {
+          return g(...a);
+        } catch (e) {
+          const m = /Undefined symbol (\w+)/.exec(e.message || "");
+          if (m) throw new Error("Variable no reconocida \xAB" + m[1] + "\xBB en la ecuaci\xF3n " + (q + 1) + ". Usa y1, y2, y3, y4 (o y, z, w, u); la variable independiente es x.");
+          throw e;
+        }
+      });
     };
     const rows = [], xs = [], Y = [];
     let y = y0.slice(), rompe = false;
@@ -2084,7 +2095,7 @@
     const ult = Y[Y.length - 1], xl = xs[xs.length - 1];
     const charts = [{ title: "Soluci\xF3n del sistema", series: fs.flatMap((_, q) => [{ label: "y" + (q + 1), points: xs.map((x, i) => ({ x, y: Number.isFinite(Y[i][q]) ? Y[i][q] : null })), line: true }, { label: "y" + (q + 1) + " (puntos)", points: xs.map((x, i) => ({ x, y: Number.isFinite(Y[i][q]) ? Y[i][q] : null })), line: false }]), xlabel: "x" }];
     if (n === 2) charts.push({ title: "Plano de fase (y2 contra y1)", series: [{ label: "Trayectoria", points: Y.map((p) => ({ x: p[0], y: p[1] })), line: true }, { label: "Inicio", points: [{ x: Y[0][0], y: Y[0][1] }], line: false, big: true, accent: true }], xlabel: "y1", ylabel: "y2" });
-    const notes = ["Cada ecuaci\xF3n usa las variables x, y1, y2, y3, y4.", cfg.f.replace(/\bk(\d)/g, "k$1")];
+    const notes = ["Cada ecuaci\xF3n usa las variables x, y1, y2, y3, y4 (o y, z, w, u en ese orden).", cfg.f.replace(/\bk(\d)/g, "k$1")];
     if (rompe) notes.push("La soluci\xF3n se sali\xF3 de rango. Prueba con un h m\xE1s peque\xF1o.");
     if (Math.abs(xl - xf) > 1e-9 * Math.max(1, Math.abs(xf))) notes.push("h no divide exacto el intervalo: el \xFAltimo paso llega a x = " + fmt(xl) + ".");
     return {
@@ -2416,7 +2427,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.4";
+  var VERSION = "2.4.3";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
