@@ -93,7 +93,8 @@
         out = "abs" + atom(true);
       } else if (/^[a-zA-Z]$/.test(tk)) {
         out = tk;
-        if (t[i] === "_") {
+        if (tk === "y" && /^[1-4]$/.test(t[i] || "")) out += t[i++];
+        else if (t[i] === "_") {
           i++;
           out += name();
         }
@@ -1759,11 +1760,348 @@
     };
   }
 
+  // ---- v2.4: sistemas lineales (eliminación) ----
+  function cloneM(M) { return M.map((r) => r.slice()); }
+  function eliminar(v, jordan) {
+    const { A, b } = v;
+    const n = b.length;
+    const M = A.map((r, i) => [...r, b[i]]);
+    const lab = [...Array.from({ length: n }, (_, j) => String(j + 1)), "B"];
+    const tablas = [matTable("Matriz aumentada inicial [A | B]", cloneM(M), lab)];
+    let det = 1;
+    const notas = [];
+    for (let k = 0; k < n; k++) {
+      let p = k;
+      for (let i = k + 1; i < n; i++) if (Math.abs(M[i][k]) > Math.abs(M[p][k])) p = i;
+      if (Math.abs(M[p][k]) < 1e-12) throw new Error("La matriz es singular (pivote cero en la columna " + (k + 1) + "): no hay soluci\xF3n \xFAnica.");
+      let tit = "Paso " + (k + 1) + ": ";
+      if (p !== k) {
+        [M[p], M[k]] = [M[k], M[p]];
+        det = -det;
+        tit += "se intercambian las filas " + (k + 1) + " y " + (p + 1) + " (pivoteo). ";
+      }
+      const piv = M[k][k];
+      det *= piv;
+      if (jordan) {
+        for (let j = 0; j <= n; j++) M[k][j] /= piv;
+        for (let i = 0; i < n; i++) if (i !== k) {
+          const f = M[i][k];
+          for (let j = 0; j <= n; j++) M[i][j] -= f * M[k][j];
+        }
+        tit += "pivote " + fmt(piv) + ", se normaliza la fila y se anula toda la columna";
+      } else {
+        for (let i = k + 1; i < n; i++) {
+          const f = M[i][k] / M[k][k];
+          for (let j = k; j <= n; j++) M[i][j] -= f * M[k][j];
+        }
+        tit += "pivote " + fmt(piv) + ", se anula debajo";
+      }
+      tablas.push(matTable(tit, cloneM(M), lab));
+    }
+    const x = new Array(n).fill(0);
+    if (jordan) for (let i = 0; i < n; i++) x[i] = M[i][n];
+    else for (let i = n - 1; i >= 0; i--) {
+      let s = M[i][n];
+      for (let j = i + 1; j < n; j++) s -= M[i][j] * x[j];
+      x[i] = s / M[i][i];
+    }
+    tablas.push(verificacion(A, x, b));
+    return { summary: resultados(x, [["Determinante", det]]), converged: true, tables: tablas, charts: [], notes: ["Pivoteo parcial: en cada columna se usa como pivote el mayor valor absoluto."] };
+  }
+  var gaussPivote = (v) => eliminar(v, false);
+  var gaussJordan = (v) => eliminar(v, true);
+  function jacobi(v) {
+    const { A, b, x0, es: es2 } = v;
+    const n = b.length, maxIt = v.maxit || 100;
+    for (let i = 0; i < n; i++) if (A[i][i] === 0) throw new Error("Hay un cero en la diagonal principal (fila " + (i + 1) + "). Reordena las ecuaciones.");
+    const dominante = A.every((r, i) => Math.abs(r[i]) >= r.reduce((s, a, j) => j === i ? s : s + Math.abs(a), 0));
+    let x = x0.slice();
+    const rows = [{ k: 0, x: x.slice(), ea: null }];
+    let fin = false;
+    for (let k = 1; k <= maxIt; k++) {
+      const old = x.slice(), ea = [], nx = [];
+      for (let i = 0; i < n; i++) {
+        let s = b[i];
+        for (let j = 0; j < n; j++) if (j !== i) s -= A[i][j] * old[j];
+        const nv = s / A[i][i];
+        ea.push(nv === 0 ? old[i] === 0 ? 0 : 100 : Math.abs((nv - old[i]) / nv) * 100);
+        nx.push(nv);
+      }
+      x = nx;
+      fin = ea.every((e) => e <= es2);
+      rows.push({ k, x: x.slice(), ea, fin });
+      if (fin || !x.every(Number.isFinite)) break;
+    }
+    const cols = ["No. Ite.", ...x.map((_, i) => sub(i + 1)), ...x.map((_, i) => `Ea${i + 1} (%)`), "Es (%)"];
+    const trows = rows.map((r) => [r.k, ...r.x, ...r.ea || x.map(() => null), r.fin ? "fin" : ""]);
+    const last = rows.length - 1, ult = rows[last];
+    return {
+      summary: [["N\xB0 de iteraciones", last], ["Error soportado", { pct: es2 }], ...resultados(ult.x)],
+      converged: fin,
+      tables: [{ title: "Tabla de iteraciones", cols, rows: trows, last }, verificacion(A, ult.x, b)],
+      charts: [{ title: "Convergencia de las inc\xF3gnitas", series: x.map((_, i) => ({ label: sub(i + 1), points: rows.map((r) => ({ x: r.k, y: r.x[i] })), line: true })), xlabel: "Iteraci\xF3n" }],
+      notes: [...dominante ? [] : ["La matriz no es diagonalmente dominante: la convergencia no est\xE1 garantizada."], ...fin ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."], "Jacobi usa en toda la iteraci\xF3n los valores de la iteraci\xF3n anterior (Gauss-Seidel usa los nuevos de inmediato)."]
+    };
+  }
+  function inversa(v) {
+    const { A, b } = v;
+    const n = b.length;
+    const M = A.map((r, i) => [...r, ...Array.from({ length: n }, (_, j) => i === j ? 1 : 0)]);
+    const lab = [...Array.from({ length: n }, (_, j) => "A" + (j + 1)), ...Array.from({ length: n }, (_, j) => "I" + (j + 1))];
+    const tablas = [matTable("Matriz aumentada inicial [A | I]", cloneM(M), lab)];
+    let det = 1;
+    for (let k = 0; k < n; k++) {
+      let p = k;
+      for (let i = k + 1; i < n; i++) if (Math.abs(M[i][k]) > Math.abs(M[p][k])) p = i;
+      if (Math.abs(M[p][k]) < 1e-12) throw new Error("La matriz es singular: no tiene inversa.");
+      let tit = "Paso " + (k + 1) + ": ";
+      if (p !== k) {
+        [M[p], M[k]] = [M[k], M[p]];
+        det = -det;
+        tit += "intercambio de filas " + (k + 1) + " y " + (p + 1) + ". ";
+      }
+      const piv = M[k][k];
+      det *= piv;
+      for (let j = 0; j < 2 * n; j++) M[k][j] /= piv;
+      for (let i = 0; i < n; i++) if (i !== k) {
+        const f = M[i][k];
+        for (let j = 0; j < 2 * n; j++) M[i][j] -= f * M[k][j];
+      }
+      tablas.push(matTable(tit + "pivote " + fmt(piv), cloneM(M), lab));
+    }
+    const inv = M.map((r) => r.slice(n));
+    const lab2 = Array.from({ length: n }, (_, j) => String(j + 1));
+    const prod = A.map((r) => lab2.map((_, j) => r.reduce((s, a, k) => s + a * inv[k][j], 0)));
+    const x = inv.map((r) => r.reduce((s, a, j) => s + a * b[j], 0));
+    tablas.push(matTable("Matriz inversa A⁻\xB9", inv, lab2), matTable("Comprobaci\xF3n: A\xB7A⁻\xB9 (debe ser la identidad)", prod, lab2));
+    tablas.push(verificacion(A, x, b));
+    return { summary: [["Determinante", det], ...resultados(x)], converged: true, tables: tablas, charts: [], notes: ["X = A⁻\xB9\xB7B"] };
+  }
+
+  // ---- v2.4: optimización de una variable ----
+  function optimCurva(f, pts, extra) {
+    const xs = pts.filter(Number.isFinite);
+    const [lo, hi] = rango(xs, 0.25);
+    return [{ title: "f(x) y el \xF3ptimo", series: [{ label: "f(x)", points: curva(f, lo, hi), line: true }, ...extra] }];
+  }
+  var signo = (t) => t === "min" ? -1 : 1;
+  function seccionAurea(v) {
+    const f = compileFx(v.f), s = signo(v.tipo), es2 = v.es, maxIt = v.maxit || 100;
+    let xl = v.xl, xu = v.xu;
+    if (!(xu > xl)) throw new Error("XU debe ser mayor que XL.");
+    const R = (Math.sqrt(5) - 1) / 2;
+    const rows = [];
+    let xopt = NaN, fin = false;
+    for (let i = 1; i <= maxIt; i++) {
+      const d = R * (xu - xl), x1 = xl + d, x2 = xu - d;
+      const f1 = f(x1), f2 = f(x2);
+      const a = s * f1 > s * f2;
+      xopt = a ? x1 : x2;
+      const ea = xopt === 0 ? null : (1 - R) * Math.abs((xu - xl) / xopt) * 100;
+      fin = ea != null && ea < es2;
+      rows.push([i, xl, xu, d, x1, f1, x2, f2, xopt, ea, fin ? "fin" : ""]);
+      if (fin) break;
+      if (a) xl = x2; else xu = x1;
+    }
+    const fo = f(xopt);
+    return {
+      summary: [["Tipo", v.tipo === "min" ? "M\xEDnimo" : "M\xE1ximo"], ["x \xF3ptimo", xopt], ["f(x \xF3ptimo)", fo], ["N\xB0 de iteraciones", rows.length]],
+      converged: fin,
+      tables: [{ title: "Tabla de iteraciones (secci\xF3n \xE1urea)", cols: ["i", "XL", "XU", "d", "X1", "f(X1)", "X2", "f(X2)", "X \xF3pt.", "Ea (%)", "Es (%)"], rows, last: rows.length - 1 }],
+      charts: optimCurva(f, [v.xl, v.xu, xopt], [{ label: "\xD3ptimo", points: [{ x: xopt, y: fo }], line: false, big: true, accent: true }, { label: "X1, X2", points: rows.flatMap((r) => [{ x: r[4], y: r[5] }, { x: r[6], y: r[7] }]), line: false }]),
+      notes: ["d = 0.618\xB7(XU − XL);  X1 = XL + d;  X2 = XU − d.", ...fin ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."]]
+    };
+  }
+  function parabolica(v) {
+    const f = compileFx(v.f), s = signo(v.tipo), es2 = v.es, maxIt = v.maxit || 100;
+    let [x0, x1, x2] = [v.x0, v.x1, v.x2];
+    if (!(x0 < x1 && x1 < x2)) throw new Error("Debe cumplirse X0 < X1 < X2.");
+    const rows = [];
+    let prev = null, fin = false, x3 = NaN;
+    for (let i = 1; i <= maxIt; i++) {
+      const f0 = f(x0), f1 = f(x1), f2 = f(x2);
+      const num2 = f0 * (x1 * x1 - x2 * x2) + f1 * (x2 * x2 - x0 * x0) + f2 * (x0 * x0 - x1 * x1);
+      const den = 2 * f0 * (x1 - x2) + 2 * f1 * (x2 - x0) + 2 * f2 * (x0 - x1);
+      if (den === 0) throw new Error("Los tres puntos est\xE1n alineados (denominador 0). Cambia X0, X1, X2.");
+      x3 = num2 / den;
+      const f3 = f(x3);
+      const ea = prev == null || x3 === 0 ? null : Math.abs((x3 - prev) / x3) * 100;
+      fin = ea != null && ea < es2;
+      rows.push([i, x0, f0, x1, f1, x2, f2, x3, f3, ea, fin ? "fin" : ""]);
+      if (fin) break;
+      prev = x3;
+      if (x3 > x1) {
+        if (s * f3 > s * f1) { x0 = x1; x1 = x3; } else x2 = x3;
+      } else if (s * f3 > s * f1) { x2 = x1; x1 = x3; } else x0 = x3;
+    }
+    const fo = f(x3);
+    return {
+      summary: [["Tipo", v.tipo === "min" ? "M\xEDnimo" : "M\xE1ximo"], ["x \xF3ptimo", x3], ["f(x \xF3ptimo)", fo], ["N\xB0 de iteraciones", rows.length]],
+      converged: fin,
+      tables: [{ title: "Tabla de iteraciones (interpolaci\xF3n parab\xF3lica)", cols: ["i", "X0", "f(X0)", "X1", "f(X1)", "X2", "f(X2)", "X3", "f(X3)", "Ea (%)", "Es (%)"], rows, last: rows.length - 1 }],
+      charts: optimCurva(f, [v.x0, v.x2, x3], [{ label: "\xD3ptimo", points: [{ x: x3, y: fo }], line: false, big: true, accent: true }, { label: "X3", points: rows.map((r) => ({ x: r[7], y: r[8] })), line: false }]),
+      notes: ["X3 = [f0(X1\xB2−X2\xB2) + f1(X2\xB2−X0\xB2) + f2(X0\xB2−X1\xB2)] / [2f0(X1−X2) + 2f1(X2−X0) + 2f2(X0−X1)]", ...fin ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."]]
+    };
+  }
+  function newtonOpt(v) {
+    const f = compileFx(v.f), es2 = v.es, maxIt = v.maxit || 100;
+    let d1, d2;
+    try {
+      const n1 = math.derivative(f.node, "x"), n2 = math.derivative(n1, "x");
+      const c1 = n1.compile(), c2 = n2.compile();
+      d1 = (x) => c1.evaluate({ x });
+      d2 = (x) => c2.evaluate({ x });
+    } catch (e) {
+      d1 = (x) => (f(x + 1e-5) - f(x - 1e-5)) / 2e-5;
+      d2 = (x) => (f(x + 1e-4) - 2 * f(x) + f(x - 1e-4)) / 1e-8;
+    }
+    const rows = [];
+    let x = v.x0, fin = false, err = null;
+    for (let i = 1; i <= maxIt; i++) {
+      const g1 = d1(x), g2 = d2(x);
+      if (!Number.isFinite(g2) || g2 === 0) { err = "f″(x) = 0 o no definida en x = " + fmt(x) + "."; break; }
+      const xn = x - g1 / g2;
+      const ea = xn === 0 ? null : Math.abs((xn - x) / xn) * 100;
+      fin = ea != null && ea < es2;
+      rows.push([i, x, f(x), g1, g2, xn, ea, fin ? "fin" : ""]);
+      x = xn;
+      if (fin) break;
+    }
+    if (!rows.length) throw new Error(err || "No se pudo iterar.");
+    const g2f = d2(x), fo = f(x);
+    return {
+      summary: [["x \xF3ptimo", x], ["f(x \xF3ptimo)", fo], ["Tipo (por f″)", g2f < 0 ? "M\xE1ximo" : g2f > 0 ? "M\xEDnimo" : "Punto de inflexi\xF3n"], ["N\xB0 de iteraciones", rows.length]],
+      converged: fin,
+      tables: [{ title: "Tabla de iteraciones (Newton)", cols: ["i", "Xi", "f(Xi)", "f′(Xi)", "f″(Xi)", "Xi+1", "Ea (%)", "Es (%)"], rows, last: rows.length - 1 }],
+      charts: optimCurva(f, [v.x0, x], [{ label: "\xD3ptimo", points: [{ x, y: fo }], line: false, big: true, accent: true }, { label: "Xi", points: rows.map((r) => ({ x: r[1], y: r[2] })), line: false }]),
+      notes: ["Xi+1 = Xi − f′(Xi) / f″(Xi)", ...err ? [err] : [], ...fin || err ? [] : ["No alcanz\xF3 el error soportado en el m\xE1ximo de iteraciones."]]
+    };
+  }
+
+  // ---- v2.4: diferenciación numérica ----
+  function diferenciacion(v) {
+    const f = compileFx(v.f), x = v.x, h = v.h;
+    if (!(h > 0)) throw new Error("h debe ser mayor que 0.");
+    const F = (k) => f(x + k * h);
+    const f0 = F(0), f1 = F(1), f2 = F(2), m1 = F(-1), m2 = F(-2);
+    let r1 = NaN, r2 = NaN;
+    try {
+      const n1 = math.derivative(f.node, "x"), n2 = math.derivative(n1, "x");
+      r1 = n1.compile().evaluate({ x });
+      r2 = n2.compile().evaluate({ x });
+    } catch (e) {
+      r1 = (f(x + 1e-6) - f(x - 1e-6)) / 2e-6;
+    }
+    const L1 = [
+      ["Adelante", "O(h)", (f1 - f0) / h],
+      ["Atr\xE1s", "O(h)", (f0 - m1) / h],
+      ["Centrada", "O(h\xB2)", (f1 - m1) / (2 * h)],
+      ["Adelante", "O(h\xB2)", (-f2 + 4 * f1 - 3 * f0) / (2 * h)],
+      ["Atr\xE1s", "O(h\xB2)", (3 * f0 - 4 * m1 + m2) / (2 * h)],
+      ["Centrada", "O(h⁴)", (-f2 + 8 * f1 - 8 * m1 + m2) / (12 * h)]
+    ];
+    const L2 = [
+      ["Adelante", "O(h)", (f2 - 2 * f1 + f0) / (h * h)],
+      ["Atr\xE1s", "O(h)", (f0 - 2 * m1 + m2) / (h * h)],
+      ["Centrada", "O(h\xB2)", (f1 - 2 * f0 + m1) / (h * h)],
+      ["Centrada", "O(h⁴)", (-f2 + 16 * f1 - 30 * f0 + 16 * m1 - m2) / (12 * h * h)]
+    ];
+    const fila = (L, real) => L.map(([t, o, val], i) => [i + 1, t, o, val, Number.isFinite(real) ? Math.abs(real - val) : null, Number.isFinite(real) && real !== 0 ? { pct: Math.abs((real - val) / real) * 100 } : null]);
+    const cols = ["#", "Diferencia", "Error", "Valor", "|Error real|", "εt (%)"];
+    const mejor = L1[5][2];
+    const w = Math.max(Math.abs(h) * 3, 1e-9);
+    return {
+      summary: [["f(x)", f0], ["f′(x) mejor aprox.", mejor], ["f′(x) real", r1], ["f″(x) mejor aprox.", L2[3][2]], ["f″(x) real", r2]],
+      converged: true,
+      tables: [
+        { title: "Primera derivada f′(x)", cols, rows: fila(L1, r1), last: -1, compact: true },
+        { title: "Segunda derivada f″(x)", cols, rows: fila(L2, r2), last: -1, compact: true }
+      ],
+      charts: [{
+        title: "f(x) y su recta tangente en x",
+        series: [
+          { label: "f(x)", points: curva(f, x - 4 * w, x + 4 * w), line: true },
+          { label: "Tangente (diferencia centrada O(h⁴))", points: [{ x: x - 3 * w, y: f0 - mejor * 3 * w }, { x: x + 3 * w, y: f0 + mejor * 3 * w }], line: true, dash: true, accent: true },
+          { label: "x", points: [{ x, y: f0 }], line: false, big: true }
+        ]
+      }],
+      notes: ["La derivada real se calcula simb\xF3licamente. Si h es muy peque\xF1o aparece error de redondeo; si es grande, error de truncamiento."]
+    };
+  }
+
+  // ---- v2.4: sistemas de EDO ----
+  function edoSistema(v) {
+    const cfg = RKS[v.orden];
+    if (!cfg) throw new Error("Elige el orden del m\xE9todo.");
+    const fs = [], y0 = [];
+    for (let j = 1; j <= 4; j++) {
+      const t = v["f" + j];
+      if (t && String(t).trim()) {
+        const yv = v["y" + j];
+        if (yv == null || !Number.isFinite(yv)) throw new Error("Falta el valor inicial y" + j + "(x₀).");
+        fs.push(compileFx(t, ["x", "y1", "y2", "y3", "y4"]));
+        y0.push(yv);
+      } else if (v["y" + j] != null && Number.isFinite(v["y" + j])) throw new Error("Escribiste y" + j + " inicial pero no la ecuaci\xF3n " + j + ".");
+    }
+    const n = fs.length;
+    if (!n) throw new Error("Escribe al menos la ecuaci\xF3n 1.");
+    for (let j = 1; j <= n; j++) if (!String(v["f" + j] || "").trim()) throw new Error("Escribe las ecuaciones en orden, sin dejar huecos (falta la " + j + ").");
+    const { h, x0, xf } = v;
+    if (!(h > 0)) throw new Error("h debe ser mayor que 0.");
+    if (!(xf > x0)) throw new Error("x final debe ser mayor que x inicial.");
+    const N = Math.floor((xf - x0) / h + 1e-9);
+    if (N < 1) throw new Error("h es mayor que el intervalo: no alcanza ni un paso.");
+    if (N > 2e3) throw new Error("Son " + N + " pasos: demasiados. Aumenta h.");
+    const F = (x, y) => {
+      const a = [x, ...y, 0, 0, 0, 0].slice(0, 5);
+      return fs.map((g) => g(...a));
+    };
+    const rows = [], xs = [], Y = [];
+    let y = y0.slice(), rompe = false;
+    for (let i = 0; i <= N; i++) {
+      const x = x0 + i * h;
+      const ks = [F(x, y)];
+      const row = [i, x, ...y, ...ks[0]];
+      cfg.st.forEach((st) => {
+        const xe = x + h * st.c[0] / st.c[1];
+        const ye = y.map((yy, q) => {
+          let acc = 0;
+          st.a.forEach(([j, [nn, d]]) => acc += nn / d * ks[j][q]);
+          return yy + h * acc;
+        });
+        const k = F(xe, ye);
+        ks.push(k);
+        row.push(...k);
+      });
+      rows.push(row);
+      xs.push(x);
+      Y.push(y.slice());
+      if (!y.every(Number.isFinite)) { rompe = true; break; }
+      y = y.map((yy, q) => yy + h * cfg.w.reduce((t, wj, j) => t + wj * ks[j][q], 0) / cfg.d);
+    }
+    const cols = ["i", "xi", ...fs.map((_, q) => "y" + (q + 1)), ...fs.map((_, q) => "k1(y" + (q + 1) + ")")];
+    cfg.st.forEach((_, s2) => fs.forEach((_2, q) => cols.push("k" + (s2 + 2) + "(y" + (q + 1) + ")")));
+    const ult = Y[Y.length - 1], xl = xs[xs.length - 1];
+    const charts = [{ title: "Soluci\xF3n del sistema", series: fs.flatMap((_, q) => [{ label: "y" + (q + 1), points: xs.map((x, i) => ({ x, y: Number.isFinite(Y[i][q]) ? Y[i][q] : null })), line: true }, { label: "y" + (q + 1) + " (puntos)", points: xs.map((x, i) => ({ x, y: Number.isFinite(Y[i][q]) ? Y[i][q] : null })), line: false }]), xlabel: "x" }];
+    if (n === 2) charts.push({ title: "Plano de fase (y2 contra y1)", series: [{ label: "Trayectoria", points: Y.map((p) => ({ x: p[0], y: p[1] })), line: true }, { label: "Inicio", points: [{ x: Y[0][0], y: Y[0][1] }], line: false, big: true, accent: true }], xlabel: "y1", ylabel: "y2" });
+    const notes = ["Cada ecuaci\xF3n usa las variables x, y1, y2, y3, y4.", cfg.f.replace(/\bk(\d)/g, "k$1")];
+    if (rompe) notes.push("La soluci\xF3n se sali\xF3 de rango. Prueba con un h m\xE1s peque\xF1o.");
+    if (Math.abs(xl - xf) > 1e-9 * Math.max(1, Math.abs(xf))) notes.push("h no divide exacto el intervalo: el \xFAltimo paso llega a x = " + fmt(xl) + ".");
+    return {
+      summary: [["M\xE9todo", cfg.nombre], ["N\xFAmero de ecuaciones", n], ["Pasos", rows.length - 1], ["x final alcanzado", xl], ...ult.map((val, q) => ["y" + (q + 1) + "(x final)", val])],
+      converged: !rompe,
+      tables: [{ title: "Tabla de Runge-Kutta para sistemas", cols, rows, last: rows.length - 1 }],
+      charts,
+      notes
+    };
+  }
+
   // ../metodos-numericos/js/methods.js
   var fx = (k, label, def, extra = {}) => ({ type: "fx", k, label, def, ...extra });
   var num = (k, label, def, extra = {}) => ({ type: "num", k, label, def, ...extra });
   var int = (k, label, def, extra = {}) => ({ type: "int", k, label, def, ...extra });
   var es = (def) => num("es", "Error soportado Es (%)", def, { min: 0 });
+  var TIPO = () => ({ type: "select", k: "tipo", label: "Buscar", def: "max", options: [{ v: "max", l: "M\xE1ximo" }, { v: "min", l: "M\xEDnimo" }] });
   var maxit = () => int("maxit", "M\xE1ximo de iteraciones", 100, { min: 1, max: 1e3 });
   var POLI = "0.2+25x-900x^{4}+400x^{5}-200x^{2}+675x^{3}";
   var integ = (extra = []) => [fx("f", "f(x)", POLI), num("a", "L\xEDmite inferior a", 0), num("b", "L\xEDmite superior b", 0.8), ...extra, num("real", "Valor real (opcional)", "", { optional: true, hint: "Si lo dejas vac\xEDo se usa un valor de referencia calculado con alta precisi\xF3n." })];
@@ -1771,9 +2109,10 @@
   var GRUPOS = [
     { id: "raices", num: 1, nombre: "Ra\xEDces de ecuaciones" },
     { id: "sistemas", num: 2, nombre: "Sistemas de ecuaciones lineales" },
-    { id: "ajuste", num: 3, nombre: "Ajuste de curvas" },
-    { id: "integracion", num: 4, nombre: "Integraci\xF3n num\xE9rica" },
-    { id: "edo", num: 5, nombre: "Ecuaciones diferenciales" }
+    { id: "optim", num: 3, nombre: "Optimizaci\xF3n" },
+    { id: "ajuste", num: 4, nombre: "Ajuste de curvas" },
+    { id: "integracion", num: 5, nombre: "Integraci\xF3n y diferenciaci\xF3n" },
+    { id: "edo", num: 6, nombre: "Ecuaciones diferenciales" }
   ];
   var METODOS = [
     /* ---- raíces ---- */
@@ -1865,6 +2204,63 @@
       desc: "m\xE9todo iterativo",
       inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B (con valores iniciales X\u2080)", nMin: 2, nMax: 10, x0: true, def: { A: [[3, -0.1, -0.2], [0.1, 7, -0.3], [0.3, -0.2, 10]], b: [7.85, -19.3, 71.4] } }, es(0.1), maxit()],
       run: (v) => gaussSeidel({ A: v.sis.A, b: v.sis.b, x0: v.sis.x0, es: v.es, maxit: v.maxit })
+    },
+    {
+      id: "gausspiv",
+      grupo: "sistemas",
+      nombre: "Gauss con pivoteo",
+      desc: "eliminaci\xF3n gaussiana",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B", nMin: 2, nMax: 10, def: { A: [[2, 1, -1], [-3, -1, 2], [-2, 1, 2]], b: [8, -11, -3] } }],
+      run: (v) => gaussPivote(v.sis)
+    },
+    {
+      id: "gaussjordan",
+      grupo: "sistemas",
+      nombre: "Gauss-Jordan",
+      desc: "elimina arriba y abajo",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B", nMin: 2, nMax: 10, def: { A: [[2, 1, -1], [-3, -1, 2], [-2, 1, 2]], b: [8, -11, -3] } }],
+      run: (v) => gaussJordan(v.sis)
+    },
+    {
+      id: "inversa",
+      grupo: "sistemas",
+      nombre: "Matriz inversa",
+      desc: "A\u207B\xB9 y determinante",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B", nMin: 2, nMax: 10, def: { A: [[2, 1, -1], [-3, -1, 2], [-2, 1, 2]], b: [8, -11, -3] } }],
+      run: (v) => inversa(v.sis)
+    },
+    {
+      id: "jacobi",
+      grupo: "sistemas",
+      nombre: "Jacobi",
+      desc: "m\xE9todo iterativo",
+      inputs: [{ type: "sistema", k: "sis", label: "Sistema A\xB7X = B (con valores iniciales X\u2080)", nMin: 2, nMax: 10, x0: true, def: { A: [[3, -0.1, -0.2], [0.1, 7, -0.3], [0.3, -0.2, 10]], b: [7.85, -19.3, 71.4] } }, es(0.1), maxit()],
+      run: (v) => jacobi({ A: v.sis.A, b: v.sis.b, x0: v.sis.x0, es: v.es, maxit: v.maxit })
+    },
+    /* ---- optimización ---- */
+    {
+      id: "aurea",
+      grupo: "optim",
+      nombre: "Secci\xF3n \xE1urea",
+      desc: "intervalo [XL, XU]",
+      inputs: [fx("f", "f(x)", "2\\sin\\left(x\\right)-\\frac{x^{2}}{10}"), TIPO(), num("xl", "XL", 0), num("xu", "XU", 4), es(1), maxit()],
+      run: seccionAurea
+    },
+    {
+      id: "parabolica",
+      grupo: "optim",
+      nombre: "Interpolaci\xF3n parab\xF3lica",
+      desc: "tres puntos X0, X1, X2",
+      inputs: [fx("f", "f(x)", "2\\sin\\left(x\\right)-\\frac{x^{2}}{10}"), TIPO(), num("x0", "X0", 0), num("x1", "X1", 1), num("x2", "X2", 4), es(1e-3), maxit()],
+      run: parabolica
+    },
+    {
+      id: "newtonopt",
+      grupo: "optim",
+      nombre: "Newton (optimizaci\xF3n)",
+      desc: "f\u2032(x)=0 con f\u2033(x)",
+      inputs: [fx("f", "f(x)", "2\\sin\\left(x\\right)-\\frac{x^{2}}{10}"), num("x0", "x\u2080 inicial", 2.5), es(1e-3), maxit()],
+      run: newtonOpt
     },
     /* ---- ajuste de curvas ---- */
     {
@@ -1973,6 +2369,14 @@
       run: newtonCotesAbiertas
     },
     {
+      id: "diferenciacion",
+      grupo: "integracion",
+      nombre: "Diferenciaci\xF3n num\xE9rica",
+      desc: "f\u2032(x) y f\u2033(x) por diferencias",
+      inputs: [fx("f", "f(x)", "-0.1x^{4}-0.15x^{3}-0.5x^{2}-0.25x+1.2"), num("x", "x donde derivar", 0.5), num("h", "Paso h", 0.25, { min: 0 })],
+      run: diferenciacion
+    },
+    {
       id: "rk",
       grupo: "edo",
       nombre: "Runge-Kutta",
@@ -1987,11 +2391,32 @@
         fx("exacta", "Soluci\xF3n exacta y(x)  (opcional, para comparar)", "", { optional: true })
       ],
       run: rungeKutta
+    },
+    {
+      id: "edosis",
+      grupo: "edo",
+      nombre: "Sistemas de EDO",
+      desc: "hasta 4 ecuaciones, 1.er a 6.\xBA orden",
+      inputs: [
+        { type: "select", k: "orden", label: "Orden del m\xE9todo", def: 4, options: [{ v: 1, l: "1.er orden (Euler)" }, { v: 2, l: "2.\xBA orden (Heun)" }, { v: 3, l: "3.er orden" }, { v: 4, l: "4.\xBA orden" }, { v: 5, l: "5.\xBA orden (Butcher)" }, { v: 6, l: "6.\xBA orden (Butcher)" }] },
+        fx("f1", "y1\u2032 = f1(x, y1, y2, y3, y4)", "-0.5\\cdot y1"),
+        fx("f2", "y2\u2032 = f2(...)  (opcional)", "4-0.3\\cdot y2-0.1\\cdot y1", { optional: true }),
+        fx("f3", "y3\u2032 = f3(...)  (opcional)", "", { optional: true }),
+        fx("f4", "y4\u2032 = f4(...)  (opcional)", "", { optional: true }),
+        num("y1", "y1 inicial  y1(x\u2080)", 4),
+        num("y2", "y2 inicial  y2(x\u2080)", 6, { optional: true }),
+        num("y3", "y3 inicial  y3(x\u2080)", "", { optional: true }),
+        num("y4", "y4 inicial  y4(x\u2080)", "", { optional: true }),
+        num("h", "Tama\xF1o de paso h", 0.5, { min: 0 }),
+        num("x0", "x inicial", 0),
+        num("xf", "x final", 2)
+      ],
+      run: edoSistema
     }
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.3";
+  var VERSION = "2.4";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -2020,7 +2445,7 @@
       METODOS.filter((m) => m.grupo === g.id).forEach((m) => nav.append(el("a", { class: "g-" + m.grupo, href: "#/" + m.id, "data-id": m.id }, m.nombre)));
     });
   }
-  var ICONOS = { raices: "\u221A", sistemas: "\u25A6", ajuste: "\u223F", integracion: "\u222B", edo: "y\u2032" };
+  var ICONOS = { raices: "\u221A", sistemas: "\u25A6", ajuste: "\u223F", integracion: "\u222B", optim: "\u2191", edo: "y\u2032" };
   function home() {
     destroyCharts();
     destroyPreview();
