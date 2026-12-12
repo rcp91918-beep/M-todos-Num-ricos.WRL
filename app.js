@@ -718,24 +718,17 @@
     } catch (_) {
     }
     const pin = el("button", { type: "button", class: "ghost pin", "aria-pressed": "false" }, "");
-    // efecto pergamino: con los títulos fijos, las filas se enrollan hasta que quedan FILAS_VISIBLES
+    // con los títulos fijos, la tabla muestra una ventana de FILAS_VISIBLES filas
     const FILAS_VISIBLES = 5;
     const medir = () => {
       if (!fijo || !box.offsetHeight) return;
       const th = table.querySelector("thead th");
       if (th) box.style.setProperty("--w1", th.getBoundingClientRect().width + "px");
-      const pos = box.scrollTop;
-      relleno.style.display = "none";
-      box.style.height = "";
       const filas = table.querySelectorAll("tbody tr");
-      if (filas.length > FILAS_VISIBLES) {
-        box.style.height = box.offsetHeight + "px";
-        const hh = table.querySelector("thead").getBoundingClientRect().height;
-        const resto = filas[filas.length - 1].getBoundingClientRect().bottom - filas[filas.length - FILAS_VISIBLES].getBoundingClientRect().top;
-        relleno.style.height = Math.max(0, box.clientHeight - hh - resto) + "px";
-        relleno.style.display = "block";
-      }
-      box.scrollTop = pos;
+      if (filas.length <= FILAS_VISIBLES) return;
+      const alto = filas[FILAS_VISIBLES - 1].getBoundingClientRect().bottom - table.getBoundingClientRect().top;
+      const bordes = box.offsetHeight - box.clientHeight; // bordes y barra horizontal
+      box.style.height = Math.ceil(alto + bordes) + "px";
     };
     const aplicar = () => {
       box.classList.toggle("fijo", fijo);
@@ -2544,7 +2537,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.7";
+  var VERSION = "2.8";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
