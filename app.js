@@ -2033,73 +2033,83 @@
   function edoSistema(v) {
     const cfg = RKS[v.orden];
     if (!cfg) throw new Error("Elige el orden del m\xE9todo.");
+    const NOM = ["x", "y", "z", "w"], KL = ["k", "l", "m", "n"];
     const fs = [], y0 = [];
-    const cuenta = [1, 2, 3, 4].filter((j) => v["f" + j] && String(v["f" + j]).trim()).length;
-    const nombres = ["x", "y1", "y2", "y3", "y4", "y", "z", "w", "u"];
+    const nombres = ["t", "x", "y", "z", "w", "y1", "y2", "y3", "y4"];
     for (let j = 1; j <= 4; j++) {
       const t = v["f" + j];
       if (t && String(t).trim()) {
         const yv = v["y" + j];
-        if (yv == null || !Number.isFinite(yv)) throw new Error("Falta el valor inicial y" + j + "(x₀).");
+        if (yv == null || !Number.isFinite(yv)) throw new Error("Falta el valor inicial de " + NOM[j - 1] + "(t₀).");
         fs.push(compileFx(t, nombres));
         y0.push(yv);
-      } else if (v["y" + j] != null && Number.isFinite(v["y" + j])) throw new Error("Escribiste y" + j + " inicial pero no la ecuaci\xF3n " + j + ".");
+      } else if (v["y" + j] != null && Number.isFinite(v["y" + j])) throw new Error("Escribiste el valor inicial de " + NOM[j - 1] + " pero no su ecuaci\xF3n " + j + ".");
     }
     const n = fs.length;
     if (!n) throw new Error("Escribe al menos la ecuaci\xF3n 1.");
     for (let j = 1; j <= n; j++) if (!String(v["f" + j] || "").trim()) throw new Error("Escribe las ecuaciones en orden, sin dejar huecos (falta la " + j + ").");
-    const { h, x0, xf } = v;
+    const { h, x0: t0, xf: tf } = v;
     if (!(h > 0)) throw new Error("h debe ser mayor que 0.");
-    if (!(xf > x0)) throw new Error("x final debe ser mayor que x inicial.");
-    const N = Math.floor((xf - x0) / h + 1e-9);
+    if (!(tf > t0)) throw new Error("t final debe ser mayor que t inicial.");
+    const N = Math.floor((tf - t0) / h + 1e-9);
     if (N < 1) throw new Error("h es mayor que el intervalo: no alcanza ni un paso.");
     if (N > 2e3) throw new Error("Son " + N + " pasos: demasiados. Aumenta h.");
-    const F = (x, y) => {
-      const a = [x, ...y, 0, 0, 0, 0].slice(0, 5);
+    const F = (t, y) => {
+      const a = [t, ...y, 0, 0, 0, 0].slice(0, 5);
       a.push(a[1], a[2], a[3], a[4]);
       return fs.map((g, q) => {
         try {
           return g(...a);
         } catch (e) {
           const m = /Undefined symbol (\w+)/.exec(e.message || "");
-          if (m) throw new Error("Variable no reconocida \xAB" + m[1] + "\xBB en la ecuaci\xF3n " + (q + 1) + ". Usa y1, y2, y3, y4 (o y, z, w, u); la variable independiente es x.");
+          if (m) throw new Error("Variable no reconocida \xAB" + m[1] + "\xBB en la ecuaci\xF3n " + (q + 1) + ". Usa t (variable independiente) y x, y, z, w (las inc\xF3gnitas 1 a 4).");
           throw e;
         }
       });
     };
-    const rows = [], xs = [], Y = [];
+    const rows = [], ts = [], Y = [];
     let y = y0.slice(), rompe = false;
     for (let i = 0; i <= N; i++) {
-      const x = x0 + i * h;
-      const ks = [F(x, y)];
-      const row = [i, x, ...y, ...ks[0]];
+      const t = t0 + i * h;
+      const ks = [F(t, y)];
+      const row = [i, t, ...y, ...ks[0]];
       cfg.st.forEach((st) => {
-        const xe = x + h * st.c[0] / st.c[1];
+        const te = t + h * st.c[0] / st.c[1];
         const ye = y.map((yy, q) => {
           let acc = 0;
           st.a.forEach(([j, [nn, d]]) => acc += nn / d * ks[j][q]);
           return yy + h * acc;
         });
-        const k = F(xe, ye);
+        const k = F(te, ye);
         ks.push(k);
-        row.push(...k);
+        row.push(te, ...ye, ...k);
       });
+      const yn = y.map((yy, q) => yy + h * cfg.w.reduce((s, wj, j) => s + wj * ks[j][q], 0) / cfg.d);
+      row.push(...yn);
       rows.push(row);
-      xs.push(x);
+      ts.push(t);
       Y.push(y.slice());
-      if (!y.every(Number.isFinite)) { rompe = true; break; }
-      y = y.map((yy, q) => yy + h * cfg.w.reduce((t, wj, j) => t + wj * ks[j][q], 0) / cfg.d);
+      if (!yn.every(Number.isFinite)) { rompe = true; break; }
+      y = yn;
     }
-    const cols = ["i", "xi", ...fs.map((_, q) => "y" + (q + 1)), ...fs.map((_, q) => "k1(y" + (q + 1) + ")")];
-    cfg.st.forEach((_, s2) => fs.forEach((_2, q) => cols.push("k" + (s2 + 2) + "(y" + (q + 1) + ")")));
-    const ult = Y[Y.length - 1], xl = xs[xs.length - 1];
-    const charts = [{ title: "Soluci\xF3n del sistema", series: fs.flatMap((_, q) => [{ label: "y" + (q + 1), points: xs.map((x, i) => ({ x, y: Number.isFinite(Y[i][q]) ? Y[i][q] : null })), line: true }, { label: "y" + (q + 1) + " (puntos)", points: xs.map((x, i) => ({ x, y: Number.isFinite(Y[i][q]) ? Y[i][q] : null })), line: false }]), xlabel: "x" }];
-    if (n === 2) charts.push({ title: "Plano de fase (y2 contra y1)", series: [{ label: "Trayectoria", points: Y.map((p) => ({ x: p[0], y: p[1] })), line: true }, { label: "Inicio", points: [{ x: Y[0][0], y: Y[0][1] }], line: false, big: true, accent: true }], xlabel: "y1", ylabel: "y2" });
-    const notes = ["Cada ecuaci\xF3n usa las variables x, y1, y2, y3, y4 (o y, z, w, u en ese orden).", cfg.f.replace(/\bk(\d)/g, "k$1")];
+    const cols = ["i", "ti", ...NOM.slice(0, n).map((c) => c + "i"), ...KL.slice(0, n).map((c) => c + "1")];
+    cfg.st.forEach((st, s2) => {
+      cols.push(lblX(st.c).replace(/^xi/, "ti"));
+      NOM.slice(0, n).forEach((c, q) => cols.push(lblY(st.a).replace(/^yi/, c + "i").replace(/k(\d)/g, (_, d) => KL[q] === "k" ? "k" + d : KL[q] + d)));
+      KL.slice(0, n).forEach((c) => cols.push(c + (s2 + 2)));
+    });
+    NOM.slice(0, n).forEach((c) => cols.push(c + "i+1"));
+    const tl = ts[ts.length - 1];
+    const Ysh = rows.map((r) => r.slice(r.length - n));
+    const serie = (q) => ts.map((t, i) => ({ x: t, y: Number.isFinite(Ysh[i][q]) ? Ysh[i][q] : null }));
+    const charts = [{ title: "Soluci\xF3n del sistema", series: NOM.slice(0, n).flatMap((c, q) => [{ label: c, points: [...ts.map((t, i) => ({ x: t, y: Number.isFinite(Y[i][q]) ? Y[i][q] : null }))], line: true }, { label: c + " (puntos)", points: ts.map((t, i) => ({ x: t, y: Number.isFinite(Y[i][q]) ? Y[i][q] : null })), line: false }]), xlabel: "t" }];
+    if (n === 2) charts.push({ title: "Plano de fase (y contra x)", series: [{ label: "Trayectoria", points: Y.map((p) => ({ x: p[0], y: p[1] })), line: true }, { label: "Inicio", points: [{ x: Y[0][0], y: Y[0][1] }], line: false, big: true, accent: true }], xlabel: "x", ylabel: "y" });
+    const notes = ["Variable independiente: t. Inc\xF3gnitas: x, y, z, w (tambi\xE9n valen y1, y2, y3, y4).", cfg.f.replace(/\bk(\d)/g, "k$1"), "Las \xFAltimas columnas (xi+1, yi+1, ...) son los valores de la siguiente fila."];
     if (rompe) notes.push("La soluci\xF3n se sali\xF3 de rango. Prueba con un h m\xE1s peque\xF1o.");
-    if (Math.abs(xl - xf) > 1e-9 * Math.max(1, Math.abs(xf))) notes.push("h no divide exacto el intervalo: el \xFAltimo paso llega a x = " + fmt(xl) + ".");
+    if (Math.abs(tl - tf) > 1e-9 * Math.max(1, Math.abs(tf))) notes.push("h no divide exacto el intervalo: el \xFAltimo paso parte de t = " + fmt(tl) + ".");
+    const yf = Y[Y.length - 1];
     return {
-      summary: [["M\xE9todo", cfg.nombre], ["N\xFAmero de ecuaciones", n], ["Pasos", rows.length - 1], ["x final alcanzado", xl], ...ult.map((val, q) => ["y" + (q + 1) + "(x final)", val])],
+      summary: [["M\xE9todo", cfg.nombre], ["N\xFAmero de ecuaciones", n], ["Pasos", rows.length - 1], ...yf.map((val, q) => [NOM[q] + "(t = " + fmt(tl) + ")", val])],
       converged: !rompe,
       tables: [{ title: "Tabla de Runge-Kutta para sistemas", cols, rows, last: rows.length - 1 }],
       charts,
@@ -2410,24 +2420,24 @@
       desc: "hasta 4 ecuaciones, 1.er a 6.\xBA orden",
       inputs: [
         { type: "select", k: "orden", label: "Orden del m\xE9todo", def: 4, options: [{ v: 1, l: "1.er orden (Euler)" }, { v: 2, l: "2.\xBA orden (Heun)" }, { v: 3, l: "3.er orden" }, { v: 4, l: "4.\xBA orden" }, { v: 5, l: "5.\xBA orden (Butcher)" }, { v: 6, l: "6.\xBA orden (Butcher)" }] },
-        fx("f1", "Ecuaci\xF3n 1:  y\u2032 = f(x, y, z, w, u)", "-0.5\\cdot y1"),
-        fx("f2", "Ecuaci\xF3n 2:  z\u2032 = f(x, y, z, w, u)  (opcional)", "4-0.3\\cdot y2-0.1\\cdot y1", { optional: true }),
-        fx("f3", "Ecuaci\xF3n 3:  w\u2032 = f(x, y, z, w, u)  (opcional)", "", { optional: true }),
-        fx("f4", "Ecuaci\xF3n 4:  u\u2032 = f(x, y, z, w, u)  (opcional)", "", { optional: true }),
-        num("y1", "y inicial  y(x\u2080)", 4),
-        num("y2", "z inicial  z(x\u2080)", 6, { optional: true }),
-        num("y3", "w inicial  w(x\u2080)", "", { optional: true }),
-        num("y4", "u inicial  u(x\u2080)", "", { optional: true }),
-        num("h", "Tama\xF1o de paso h", 0.5, { min: 0 }),
-        num("x0", "x inicial", 0),
-        num("xf", "x final", 2)
+        fx("f1", "dx/dt = f(t, x, y, z, w)", "-0.01x"),
+        fx("f2", "dy/dt = f(t, x, y, z, w)  (opcional)", "0.01x-0.005y", { optional: true }),
+        fx("f3", "dz/dt = f(t, x, y, z, w)  (opcional)", "0.005y", { optional: true }),
+        fx("f4", "dw/dt = f(t, x, y, z, w)  (opcional)", "", { optional: true }),
+        num("y1", "x inicial  x(t\u2080)", 100),
+        num("y2", "y inicial  y(t\u2080)", 0, { optional: true }),
+        num("y3", "z inicial  z(t\u2080)", 0, { optional: true }),
+        num("y4", "w inicial  w(t\u2080)", "", { optional: true }),
+        num("h", "Tama\xF1o de paso h", 10, { min: 0 }),
+        num("x0", "t inicial", 0),
+        num("xf", "t final", 500)
       ],
       run: edoSistema
     }
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.4.4";
+  var VERSION = "2.4.5";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
