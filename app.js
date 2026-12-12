@@ -2410,14 +2410,14 @@
       desc: "hasta 4 ecuaciones, 1.er a 6.\xBA orden",
       inputs: [
         { type: "select", k: "orden", label: "Orden del m\xE9todo", def: 4, options: [{ v: 1, l: "1.er orden (Euler)" }, { v: 2, l: "2.\xBA orden (Heun)" }, { v: 3, l: "3.er orden" }, { v: 4, l: "4.\xBA orden" }, { v: 5, l: "5.\xBA orden (Butcher)" }, { v: 6, l: "6.\xBA orden (Butcher)" }] },
-        fx("f1", "y1\u2032 = f1(x, y1, y2, y3, y4)", "-0.5\\cdot y1"),
-        fx("f2", "y2\u2032 = f2(...)  (opcional)", "4-0.3\\cdot y2-0.1\\cdot y1", { optional: true }),
-        fx("f3", "y3\u2032 = f3(...)  (opcional)", "", { optional: true }),
-        fx("f4", "y4\u2032 = f4(...)  (opcional)", "", { optional: true }),
-        num("y1", "y1 inicial  y1(x\u2080)", 4),
-        num("y2", "y2 inicial  y2(x\u2080)", 6, { optional: true }),
-        num("y3", "y3 inicial  y3(x\u2080)", "", { optional: true }),
-        num("y4", "y4 inicial  y4(x\u2080)", "", { optional: true }),
+        fx("f1", "Ecuaci\xF3n 1:  y\u2032 = f(x, y, z, w, u)", "-0.5\\cdot y1"),
+        fx("f2", "Ecuaci\xF3n 2:  z\u2032 = f(x, y, z, w, u)  (opcional)", "4-0.3\\cdot y2-0.1\\cdot y1", { optional: true }),
+        fx("f3", "Ecuaci\xF3n 3:  w\u2032 = f(x, y, z, w, u)  (opcional)", "", { optional: true }),
+        fx("f4", "Ecuaci\xF3n 4:  u\u2032 = f(x, y, z, w, u)  (opcional)", "", { optional: true }),
+        num("y1", "y inicial  y(x\u2080)", 4),
+        num("y2", "z inicial  z(x\u2080)", 6, { optional: true }),
+        num("y3", "w inicial  w(x\u2080)", "", { optional: true }),
+        num("y4", "u inicial  u(x\u2080)", "", { optional: true }),
         num("h", "Tama\xF1o de paso h", 0.5, { min: 0 }),
         num("x0", "x inicial", 0),
         num("xf", "x final", 2)
@@ -2427,7 +2427,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.4.3";
+  var VERSION = "2.4.4";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
