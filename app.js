@@ -430,13 +430,13 @@
       read() {
         return cells.map((row, i) => row.map((c, j) => {
           const v = parseNum(c.value);
-          if (!Number.isFinite(v)) throw new Error(`Dato no v\xE1lido en la fila ${i + 1}, columna \xAB${cols[j]}\xBB.`);
+          if (!Number.isFinite(v) && !(inp.vivo && j === 1 && c.value.trim() === "")) throw new Error(`Dato no v\xE1lido en la fila ${i + 1}, columna \xAB${cols[j]}\xBB.`);
           return v;
         }));
       },
       fill(col, vals) {
         vals.forEach((v, i) => {
-          if (cells[i]) cells[i][col].value = String(+v.toPrecision(12));
+          if (cells[i] && Number.isFinite(v)) cells[i][col].value = String(+v.toPrecision(12));
         });
       },
       count: () => cells.length
@@ -578,10 +578,25 @@
           fields[inp.k].fill(1, ys);
           v[inp.k] = xs.map((x, i) => [x, ys[i]]);
           if (v.xp != null) v.real = g(v.xp);
+        } else if (inp.vivo) {
+          const q = v[inp.k].findIndex((r) => !Number.isFinite(r[1]));
+          if (q >= 0) throw new Error("Falta F(Xi) en la fila " + (q + 1) + " (o escriba f(x)).");
         }
       });
       return v;
     };
+    method.inputs.filter((inp) => inp.vivo).forEach((inp) => {
+      const llenar = () => {
+        try {
+          const t = fields[inp.gen].snap();
+          if (!t.trim()) return;
+          const g = compileFx(t);
+          fields[inp.k].fill(1, fields[inp.k].snap().map((r) => g(parseNum(r[0]))));
+        } catch (e) {
+        }
+      };
+      ["input", "change"].forEach((ev) => form.addEventListener(ev, llenar));
+    });
     const snap = () => {
       const s = {};
       for (const [k, f] of Object.entries(fields)) s[k] = f.snap();
@@ -2018,54 +2033,93 @@
     };
   }
 
-  // ---- v2.4: diferenciación numérica ----
+  // ---- v2.6: diferenciación numérica ----
   function diferenciacion(v) {
-    const f = compileFx(v.f), x = v.x, h = v.h;
-    if (!(h > 0)) throw new Error("h debe ser mayor que 0.");
-    const F = (k) => f(x + k * h);
-    const f0 = F(0), f1 = F(1), f2 = F(2), m1 = F(-1), m2 = F(-2);
-    let r1 = NaN, r2 = NaN;
-    try {
-      const n1 = math.derivative(f.node, "x"), n2 = math.derivative(n1, "x");
-      r1 = n1.compile().evaluate({ x });
-      r2 = n2.compile().evaluate({ x });
-    } catch (e) {
-      r1 = (f(x + 1e-6) - f(x - 1e-6)) / 2e-6;
+    const xs = v.datos.map((r) => r[0]), ys = v.datos.map((r) => r[1]), n = xs.length;
+    const h = xs[1] - xs[0];
+    if (!(h > 0)) throw new Error("Los Xi deben ir en orden creciente.");
+    xs.forEach((x, i) => {
+      if (i && Math.abs(x - xs[i - 1] - h) > 1e-6 * h) throw new Error("Los Xi deben estar igualmente espaciados (revise la fila " + (i + 1) + ").");
+    });
+    const p = xs.findIndex((x) => Math.abs(x - v.xp) <= 1e-6 * h);
+    if (p < 0) throw new Error("El valor a derivar debe ser uno de los Xi de la tabla.");
+    const F = (k) => ys[p + k];
+    // [esquema, orden, puntos atrás, puntos adelante, fórmula f′, cálculo f′, fórmula f″, puntos atrás f″, puntos adelante f″, cálculo f″]
+    const T = [
+      [3, "O(h⁴)", 2, 2, "(−f(i+2) + 8f(i+1) − 8f(i−1) + f(i−2)) / 12h", () => (-F(2) + 8 * F(1) - 8 * F(-1) + F(-2)) / (12 * h), "(−f(i+2) + 16f(i+1) − 30f(i) + 16f(i−1) − f(i−2)) / 12h²", 2, 2, () => (-F(2) + 16 * F(1) - 30 * F(0) + 16 * F(-1) - F(-2)) / (12 * h * h)],
+      [3, "O(h²)", 1, 1, "(f(i+1) − f(i−1)) / 2h", () => (F(1) - F(-1)) / (2 * h), "(f(i+1) − 2f(i) + f(i−1)) / h²", 1, 1, () => (F(1) - 2 * F(0) + F(-1)) / (h * h)],
+      [1, "O(h²)", 0, 2, "(−f(i+2) + 4f(i+1) − 3f(i)) / 2h", () => (-F(2) + 4 * F(1) - 3 * F(0)) / (2 * h), "(−f(i+3) + 4f(i+2) − 5f(i+1) + 2f(i)) / h²", 0, 3, () => (-F(3) + 4 * F(2) - 5 * F(1) + 2 * F(0)) / (h * h)],
+      [2, "O(h²)", 2, 0, "(3f(i) − 4f(i−1) + f(i−2)) / 2h", () => (3 * F(0) - 4 * F(-1) + F(-2)) / (2 * h), "(2f(i) − 5f(i−1) + 4f(i−2) − f(i−3)) / h²", 3, 0, () => (2 * F(0) - 5 * F(-1) + 4 * F(-2) - F(-3)) / (h * h)],
+      [1, "O(h)", 0, 1, "(f(i+1) − f(i)) / h", () => (F(1) - F(0)) / h, "(f(i+2) − 2f(i+1) + f(i)) / h²", 0, 2, () => (F(2) - 2 * F(1) + F(0)) / (h * h)],
+      [2, "O(h)", 1, 0, "(f(i) − f(i−1)) / h", () => (F(0) - F(-1)) / h, "(f(i) − 2f(i−1) + f(i−2)) / h²", 2, 0, () => (F(0) - 2 * F(-1) + F(-2)) / (h * h)]
+    ];
+    const hay = (a, d) => p >= a && p + d <= n - 1;
+    const NOM = { 1: "Hacia adelante", 2: "Hacia atrás", 3: "Centrada" };
+    const pide = v.esquema;
+    const sirve = (t) => !pide || t[0] === pide;
+    const u1 = T.find((t) => sirve(t) && hay(t[2], t[3]));
+    if (!u1) throw new Error("La diferencia " + NOM[pide].toLowerCase() + " no se puede aplicar en x = " + v.xp + ": faltan puntos. Elija Automático u otro esquema.");
+    const esq = u1[0];
+    const u2 = T.find((t) => t[0] === esq && hay(t[7], t[8]));
+    const d1 = u1[5](), d2 = u2 ? u2[9]() : null;
+    let r1 = null, r2 = null;
+    if (v.fgen) {
+      const f = compileFx(v.fgen);
+      r1 = derivativeOf(f)(v.xp);
+      try {
+        r2 = math.derivative(math.derivative(f.node, "x"), "x").compile().evaluate({ x: v.xp });
+      } catch (e) {
+      }
     }
-    const L1 = [
-      ["Adelante", "O(h)", (f1 - f0) / h],
-      ["Atr\xE1s", "O(h)", (f0 - m1) / h],
-      ["Centrada", "O(h\xB2)", (f1 - m1) / (2 * h)],
-      ["Adelante", "O(h\xB2)", (-f2 + 4 * f1 - 3 * f0) / (2 * h)],
-      ["Atr\xE1s", "O(h\xB2)", (3 * f0 - 4 * m1 + m2) / (2 * h)],
-      ["Centrada", "O(h⁴)", (-f2 + 8 * f1 - 8 * m1 + m2) / (12 * h)]
-    ];
-    const L2 = [
-      ["Adelante", "O(h)", (f2 - 2 * f1 + f0) / (h * h)],
-      ["Atr\xE1s", "O(h)", (f0 - 2 * m1 + m2) / (h * h)],
-      ["Centrada", "O(h\xB2)", (f1 - 2 * f0 + m1) / (h * h)],
-      ["Centrada", "O(h⁴)", (-f2 + 16 * f1 - 30 * f0 + 16 * m1 - m2) / (12 * h * h)]
-    ];
-    const fila = (L, real) => L.map(([t, o, val], i) => [i + 1, t, o, val, Number.isFinite(real) ? Math.abs(real - val) : null, Number.isFinite(real) && real !== 0 ? { pct: Math.abs((real - val) / real) * 100 } : null]);
-    const cols = ["#", "Diferencia", "Error", "Valor", "|Error real|", "εt (%)"];
-    const mejor = L1[5][2];
-    const w = Math.max(Math.abs(h) * 3, 1e-9);
+    const err = (real, val) => Number.isFinite(real) && real !== 0 && val != null ? { pct: Math.abs((real - val) / real) * 100 } : null;
+    const filas = [];
+    T.filter((t) => t[0] === esq).forEach((t) => {
+      if (hay(t[2], t[3])) filas.push(["f′(x)", t[1], t[4], t[5](), err(r1, t[5]()), t === u1 ? "✔" : ""]);
+      if (hay(t[7], t[8])) filas.push(["f″(x)", t[1], t[6], t[9](), err(r2, t[9]()), t === u2 ? "✔" : ""]);
+    });
+    // tabla de diferencias según el esquema
+    const g = (i) => i >= 0 && i < n ? ys[i] : null;
+    const comb = (i, c) => c.some(([k]) => g(i + k) === null) ? null : c.reduce((s, [k, w]) => s + w * g(i + k), 0);
+    let heads, vals;
+    if (esq === 3) {
+      heads = ["f(i+1) − f(i−1)", "f(i+1) − 2f(i) + f(i−1)", "f(i+2) − 2f(i+1) + 2f(i−1) − f(i−2)", "f(i+2) − 4f(i+1) + 6f(i) − 4f(i−1) + f(i−2)"];
+      const C = [[[1, 1], [-1, -1]], [[1, 1], [0, -2], [-1, 1]], [[2, 1], [1, -2], [-1, 2], [-2, -1]], [[2, 1], [1, -4], [0, 6], [-1, -4], [-2, 1]]];
+      vals = xs.map((_, i) => C.map((c) => comb(i, c)));
+    } else {
+      const D = [ys];
+      for (let k = 1; k <= Math.min(4, n - 1); k++) D.push(D[k - 1].slice(1).map((y, i) => y - D[k - 1][i]));
+      const s = esq === 1 ? "Δ" : "∇";
+      const P = ["", "", "²", "³", "⁴"];
+      heads = D.slice(1).map((_, q) => {
+        const k = q + 1, a = k === 1 ? "f" : s + P[k - 1] + "f";
+        return s + P[k] + "f = " + (esq === 1 ? a + "(i+1) − " + a + "(i)" : a + "(i) − " + a + "(i−1)");
+      });
+      vals = xs.map((_, i) => heads.map((_, q) => {
+        const j = esq === 1 ? i : i - q - 1;
+        return j >= 0 && j < D[q + 1].length ? D[q + 1][j] : null;
+      }));
+    }
+    const curvaPts = v.fgen ? curva(compileFx(v.fgen), xs[0], xs[n - 1]) : xs.map((x, i) => ({ x, y: ys[i] }));
+    const summary = [["Esquema usado", NOM[esq] + (pide ? "" : " (automático)")], ["x", v.xp], ["h", h], ["f(x)", F(0)], ["f′(x) aprox.  " + u1[1], d1]];
+    if (r1 !== null) summary.push(["f′(x) real", r1], ["Error f′", err(r1, d1)]);
+    if (u2) summary.push(["f″(x) aprox.  " + u2[1], d2]);
+    if (u2 && r2 !== null) summary.push(["f″(x) real", r2], ["Error f″", err(r2, d2)]);
     return {
-      summary: [["f(x)", f0], ["f′(x) mejor aprox.", mejor], ["f′(x) real", r1], ["f″(x) mejor aprox.", L2[3][2]], ["f″(x) real", r2]],
+      summary,
       converged: true,
       tables: [
-        { title: "Primera derivada f′(x)", cols, rows: fila(L1, r1), last: -1, compact: true },
-        { title: "Segunda derivada f″(x)", cols, rows: fila(L2, r2), last: -1, compact: true }
+        { title: "Diferencias " + { 1: "progresivas (adelante)", 2: "regresivas (atrás)", 3: "centrales" }[esq], cols: ["i", "Xi", "F(Xi)", ...heads], rows: xs.map((x, i) => [i, x, ys[i], ...vals[i]]), last: p, compact: true },
+        { title: "Fórmulas aplicadas en x = " + v.xp, cols: ["Derivada", "Orden", "Fórmula", "Valor", "εt", "Usada"], rows: filas, last: -1 }
       ],
       charts: [{
         title: "f(x) y su recta tangente en x",
         series: [
-          { label: "f(x)", points: curva(f, x - 4 * w, x + 4 * w), line: true },
-          { label: "Tangente (diferencia centrada O(h⁴))", points: [{ x: x - 3 * w, y: f0 - mejor * 3 * w }, { x: x + 3 * w, y: f0 + mejor * 3 * w }], line: true, dash: true, accent: true },
-          { label: "x", points: [{ x, y: f0 }], line: false, big: true }
+          { label: v.fgen ? "f(x)" : "Datos unidos", points: curvaPts, line: true },
+          { label: "Puntos", points: xs.map((x, i) => ({ x, y: ys[i] })), line: false, big: true },
+          { label: "Tangente", points: [{ x: v.xp - 1.5 * h, y: F(0) - 1.5 * h * d1 }, { x: v.xp + 1.5 * h, y: F(0) + 1.5 * h * d1 }], line: true, dash: true, accent: true }
         ]
       }],
-      notes: ["La derivada real se calcula simb\xF3licamente. Si h es muy peque\xF1o aparece error de redondeo; si es grande, error de truncamiento."]
+      notes: ["f′(x) ≈ " + u1[4], ...u2 ? ["f″(x) ≈ " + u2[6]] : ["No hay puntos suficientes para f″(x) en este x."], "i es la fila resaltada (x = xi); h = X(i+1) − X(i)."]
     };
   }
 
@@ -2432,9 +2486,14 @@
     {
       id: "diferenciacion",
       grupo: "integracion",
-      nombre: "Diferenciaci\xF3n num\xE9rica",
-      desc: "f\u2032(x) y f\u2033(x) por diferencias",
-      inputs: [fx("f", "f(x)", "-0.1x^{4}-0.15x^{3}-0.5x^{2}-0.25x+1.2"), num("x", "x donde derivar", 0.5), num("h", "Paso h", 0.25, { min: 0 })],
+      nombre: "Diferenciación numérica",
+      desc: "tabla de puntos, f′ y f″",
+      inputs: [
+        { type: "datos", k: "datos", label: "Puntos (Xi igualmente espaciados)", cols: ["Xi", "F(Xi)"], nMin: 2, nMax: 40, gen: "fgen", vivo: true, def: [0, 0.5, 1, 1.5, 2, 2.5].map((x) => [x, +(x * x + Math.sin(x)).toFixed(10)]) },
+        fx("fgen", "f(x) (opcional): llena F(Xi) automáticamente y da el valor real", "x^{2}+\\sin\\left(x\\right)", { optional: true }),
+        num("xp", "Valor de x donde derivar", 1),
+        { type: "select", k: "esquema", label: "Esquema", def: 0, options: [{ v: 0, l: "Automático (el más preciso)" }, { v: 1, l: "Hacia adelante" }, { v: 2, l: "Hacia atrás" }, { v: 3, l: "Centrada" }] }
+      ],
       run: diferenciacion
     },
     {
@@ -2477,7 +2536,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.5";
+  var VERSION = "2.6";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
