@@ -694,7 +694,8 @@
       }
       setTimeout(() => e.target.textContent = "Copiar para Excel", 1600);
     } }, "Copiar para Excel");
-    const box = el("div", { class: "scroll" }, table);
+    const relleno = el("div", { class: "relleno" });
+    const box = el("div", { class: "scroll" }, table, relleno);
     const fijable = t.rows.length > 6;
     let fijo = false;
     try {
@@ -702,16 +703,26 @@
     } catch (_) {
     }
     const pin = el("button", { type: "button", class: "ghost pin", "aria-pressed": "false" }, "");
+    const medir = () => {
+      if (!fijo) return;
+      const th = table.querySelector("thead th");
+      if (th) box.style.setProperty("--w1", th.getBoundingClientRect().width + "px");
+      relleno.style.display = "none";
+      if (box.scrollHeight > box.clientHeight + 2) {
+        const hh = table.querySelector("thead").getBoundingClientRect().height;
+        const rh = table.querySelector("tbody tr:last-child").getBoundingClientRect().height;
+        relleno.style.height = Math.max(0, box.clientHeight - hh - rh) + "px";
+        relleno.style.display = "block";
+      }
+    };
     const aplicar = () => {
       box.classList.toggle("fijo", fijo);
       table.classList.toggle("cols2", fijo && t.cols.length >= 5);
       pin.classList.toggle("on", fijo);
       pin.setAttribute("aria-pressed", fijo ? "true" : "false");
       pin.textContent = fijo ? "\u{1F4CC} Fijado" : "\u{1F4CC} Fijar t\xEDtulos";
-      if (fijo) {
-        const th = table.querySelector("thead th");
-        if (th) box.style.setProperty("--w1", th.getBoundingClientRect().width + "px");
-      }
+      relleno.style.display = "none";
+      medir();
     };
     pin.onclick = () => {
       fijo = !fijo;
@@ -722,6 +733,7 @@
       aplicar();
     };
     aplicar();
+    if (window.ResizeObserver) new ResizeObserver(medir).observe(box);
     return el("section", { class: "tablebox" }, el("div", { class: "thead" }, el("h3", {}, t.title), el("div", { class: "tbtns" }, ...fijable ? [pin] : [], copy)), box);
   }
   function renderResult(res, host) {
@@ -2465,7 +2477,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.4.6";
+  var VERSION = "2.5";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");

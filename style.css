@@ -90,3 +90,4 @@ table.res.cols2 th:nth-child(2),table.res.cols2 td:nth-child(2){position:sticky;
 table.res.cols2 tr:nth-child(even) td:nth-child(-n+2){background:var(--zebra)}
 table.res.cols2 tr.last td:nth-child(-n+2){background:var(--lastbg)}
 table.res.cols2 th:nth-child(-n+2){background:var(--th);z-index:3}
+.relleno{display:none;width:1px;position:sticky;left:0}
