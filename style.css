@@ -80,3 +80,13 @@ math-field.mf{width:max-content;min-width:100%}
 .preview{margin-top:18px}.preview h2{margin-top:0}.pvhint{color:var(--mut);font-size:13px;margin:4px 2px 0}
 
 .g-edo{--gc:#db2777;--gl:#f472b6}.g-optim{--gc:#0891b2;--gl:#67e8f9}
+
+.tbtns{display:flex;gap:8px;flex-wrap:wrap}
+.pin.on{background:#fde047;color:#713f12;border-color:#ca8a04;font-weight:700}
+.scroll.fijo{max-height:65vh}
+.scroll.fijo table.res th{z-index:2;box-shadow:0 1px 0 var(--line)}
+table.res.cols2 th:nth-child(1),table.res.cols2 td:nth-child(1){position:sticky;left:0;z-index:1;background:var(--panel)}
+table.res.cols2 th:nth-child(2),table.res.cols2 td:nth-child(2){position:sticky;left:var(--w1,3rem);z-index:1;background:var(--panel);box-shadow:2px 0 0 var(--line)}
+table.res.cols2 tr:nth-child(even) td:nth-child(-n+2){background:var(--zebra)}
+table.res.cols2 tr.last td:nth-child(-n+2){background:var(--lastbg)}
+table.res.cols2 th:nth-child(-n+2){background:var(--th);z-index:3}

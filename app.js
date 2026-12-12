@@ -694,7 +694,35 @@
       }
       setTimeout(() => e.target.textContent = "Copiar para Excel", 1600);
     } }, "Copiar para Excel");
-    return el("section", { class: "tablebox" }, el("div", { class: "thead" }, el("h3", {}, t.title), copy), el("div", { class: "scroll" }, table));
+    const box = el("div", { class: "scroll" }, table);
+    const fijable = t.rows.length > 6;
+    let fijo = false;
+    try {
+      fijo = localStorage.getItem("mn-fijar") === "1";
+    } catch (_) {
+    }
+    const pin = el("button", { type: "button", class: "ghost pin", "aria-pressed": "false" }, "");
+    const aplicar = () => {
+      box.classList.toggle("fijo", fijo);
+      table.classList.toggle("cols2", fijo && t.cols.length >= 5);
+      pin.classList.toggle("on", fijo);
+      pin.setAttribute("aria-pressed", fijo ? "true" : "false");
+      pin.textContent = fijo ? "\u{1F4CC} Fijado" : "\u{1F4CC} Fijar t\xEDtulos";
+      if (fijo) {
+        const th = table.querySelector("thead th");
+        if (th) box.style.setProperty("--w1", th.getBoundingClientRect().width + "px");
+      }
+    };
+    pin.onclick = () => {
+      fijo = !fijo;
+      try {
+        localStorage.setItem("mn-fijar", fijo ? "1" : "0");
+      } catch (_) {
+      }
+      aplicar();
+    };
+    aplicar();
+    return el("section", { class: "tablebox" }, el("div", { class: "thead" }, el("h3", {}, t.title), el("div", { class: "tbtns" }, ...fijable ? [pin] : [], copy)), box);
   }
   function renderResult(res, host) {
     destroyCharts();
@@ -2437,7 +2465,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.4.5";
+  var VERSION = "2.4.6";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
