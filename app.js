@@ -256,17 +256,27 @@
     set();
     customElements.whenDefined("math-field").then(set);
     const scroller = el("div", { class: "mfscroll" }, mf);
+    const host = el("div", { class: "kbhost" });
+    const colocar = () => {
+      const v = window.mathVirtualKeyboard;
+      if (!v || v.container === host) return;
+      if (v.visible) v.hide();
+      v.container = host;
+    };
+    mf.addEventListener("focusin", colocar);
     const kb = el("button", { type: "button", class: "ghost kbbtn", onclick: () => {
       const v = window.mathVirtualKeyboard;
       if (!v) return;
-      if (v.visible) v.hide();
+      if (v.visible && v.container === host) v.hide();
       else {
+        colocar();
         mf.focus();
         v.show();
+        setTimeout(() => host.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
       }
     } }, "\u2328 Teclado matem\xE1tico");
     return {
-      node: labelOf(inp, el("div", {}, scroller, kb)),
+      node: labelOf(inp, el("div", {}, scroller, kb, host)),
       snap: () => typeof mf.value === "string" ? mf.value : inp.def || "",
       read() {
         const t = (mf.value || "").trim();
@@ -2608,7 +2618,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "2.9";
+  var VERSION = "3.0";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -2625,7 +2635,7 @@
   try {
     const vk = window.mathVirtualKeyboard;
     if (vk) vk.addEventListener("geometrychange", () => {
-      document.body.style.paddingBottom = vk.visible ? vk.boundingRect.height + "px" : "";
+      document.body.style.paddingBottom = vk.visible && vk.container === document.body ? vk.boundingRect.height + "px" : "";
     });
   } catch (e) {
   }

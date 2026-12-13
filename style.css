@@ -104,3 +104,9 @@ dialog.hoja{background:var(--panel);color:var(--txt);border:1px solid var(--line
  body.imprimir-ayuda #ayuda{position:static;display:block;width:100%;max-width:none;max-height:none;overflow:visible;border:0;background:#fff;color:#000;--mut:#444;--bg:#f1f5f9;--h3:#000}
  body.imprimir-ayuda .hbotones,body.imprimir-ayuda .hcab button,body.imprimir-ayuda .hoja>small{display:none}
 }
+
+/* teclado matemático debajo del campo */
+.kbhost{position:relative;max-width:100%}
+.kbhost .ML__keyboard.is-visible{height:calc(var(--_keyboard-height,220px) + 10px);margin-top:8px;max-width:100%;border-radius:10px;overflow:hidden}
+.kbhost .ML__keyboard:not(.is-visible){height:0}
+math-field.mf::part(container){touch-action:pan-x pan-y}
