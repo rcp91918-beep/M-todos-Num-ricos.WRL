@@ -2618,7 +2618,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "3.0";
+  var VERSION = "3.1";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -2637,6 +2637,22 @@
     if (vk) vk.addEventListener("geometrychange", () => {
       document.body.style.paddingBottom = vk.visible && vk.container === document.body ? vk.boundingRect.height + "px" : "";
     });
+  } catch (e) {
+  }
+  // Teclado 123 propio: columnas juntas y teclas t, x, y, z, w, 10^□, ln, ( )
+  try {
+    const vk = window.mathVirtualKeyboard;
+    const conParentesis = (fn) => ({ latex: "\\" + fn, insert: "\\" + fn + "\\left(#?\\right)" });
+    const teclado123 = {
+      label: "123",
+      rows: [
+        ["t", "x", "[7]", "[8]", "[9]", "[/]", { latex: "\\exponentialE" }, conParentesis("ln"), { latex: "\\pi", shift: conParentesis("sin"), variants: ["sin", "cos", "tan"].map(conParentesis) }],
+        ["y", "z", "[4]", "[5]", "[6]", "[*]", { latex: "#@^{2}" }, { latex: "#@^{#?}" }, { latex: "\\sqrt{#?}" }],
+        ["w", { latex: "10^{#?}" }, "[1]", "[2]", "[3]", "[-]", "(", ")", "[backspace]"],
+        [{ label: "[shift]", width: 2 }, "[0]", "[.]", "[=]", "[+]", "[left]", "[right]", "[return]"]
+      ]
+    };
+    if (vk) vk.layouts = [teclado123, "symbols", "alphabetic", "greek"];
   } catch (e) {
   }
   function buildNav() {
