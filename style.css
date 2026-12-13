@@ -110,3 +110,6 @@ dialog.hoja{background:var(--panel);color:var(--txt);border:1px solid var(--line
 .kbhost .ML__keyboard.is-visible{height:calc(var(--_keyboard-height,220px) + 10px);margin-top:8px;max-width:100%;border-radius:10px;overflow:hidden}
 .kbhost .ML__keyboard:not(.is-visible){height:0}
 math-field.mf::part(container){touch-action:pan-x pan-y}
+
+/* separación entre los tres bloques del teclado 123 (cambiar 16px para juntar o separar) */
+.ML__keyboard .mn-gap{flex:0 0 clamp(6px,1.6vw,16px)!important;width:clamp(6px,1.6vw,16px)!important;min-width:0!important}

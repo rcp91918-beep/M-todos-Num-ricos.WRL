@@ -2618,7 +2618,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "3.1";
+  var VERSION = "3.2";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -2639,17 +2639,18 @@
     });
   } catch (e) {
   }
-  // Teclado 123 propio: columnas juntas y teclas t, x, y, z, w, 10^□, ln, ( )
+  // Teclado 123 propio: tres bloques con poca separación, teclas t, x, y, z, w, 10^□, ln, ( )
   try {
     const vk = window.mathVirtualKeyboard;
     const conParentesis = (fn) => ({ latex: "\\" + fn, insert: "\\" + fn + "\\left(#?\\right)" });
+    const gap = { class: "separator mn-gap" };
     const teclado123 = {
       label: "123",
       rows: [
-        ["t", "x", "[7]", "[8]", "[9]", "[/]", { latex: "\\exponentialE" }, conParentesis("ln"), { latex: "\\pi", shift: conParentesis("sin"), variants: ["sin", "cos", "tan"].map(conParentesis) }],
-        ["y", "z", "[4]", "[5]", "[6]", "[*]", { latex: "#@^{2}" }, { latex: "#@^{#?}" }, { latex: "\\sqrt{#?}" }],
-        ["w", { latex: "10^{#?}" }, "[1]", "[2]", "[3]", "[-]", "(", ")", "[backspace]"],
-        [{ label: "[shift]", width: 2 }, "[0]", "[.]", "[=]", "[+]", "[left]", "[right]", "[return]"]
+        ["t", "x", gap, "[7]", "[8]", "[9]", "[/]", gap, { latex: "\\exponentialE" }, conParentesis("ln"), { latex: "\\pi", shift: conParentesis("sin"), variants: ["sin", "cos", "tan"].map(conParentesis) }],
+        ["y", "z", gap, "[4]", "[5]", "[6]", "[*]", gap, { latex: "#@^{2}" }, { latex: "#@^{#?}" }, { latex: "\\sqrt{#?}" }],
+        ["w", { latex: "10^{#?}" }, gap, "[1]", "[2]", "[3]", "[-]", gap, "(", ")", "[backspace]"],
+        [{ label: "[shift]", width: 2 }, gap, "[0]", "[.]", "[=]", "[+]", gap, "[left]", "[right]", "[return]"]
       ]
     };
     if (vk) vk.layouts = [teclado123, "symbols", "alphabetic", "greek"];
