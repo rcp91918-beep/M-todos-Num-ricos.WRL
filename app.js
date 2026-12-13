@@ -16,7 +16,8 @@
     ln: "log",
     log: "log10",
     lg: "log10",
-    exp: "exp"
+    exp: "exp",
+    abs: "abs"
   };
   var SKIP = /* @__PURE__ */ new Set(["\\,", "\\;", "\\!", "\\ ", "\\:", "\\quad", "\\qquad", "\\displaystyle", "\\left", "\\right", "\\mathrm", "\\operatorname"]);
   function tokenize(s) {
@@ -2618,7 +2619,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "3.3";
+  var VERSION = "3.4";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -2648,12 +2649,25 @@
       label: "123",
       rows: [
         ["t", "x", gap, "[7]", "[8]", "[9]", "[/]", gap, { latex: "\\exponentialE" }, conParentesis("ln"), { latex: "\\pi", width: 1.5, shift: conParentesis("sin"), variants: ["sin", "cos", "tan"].map(conParentesis) }],
-        ["y", "z", gap, "[4]", "[5]", "[6]", "[*]", gap, { latex: "#@^{2}" }, { latex: "#@^{#?}" }, { latex: "\\sqrt{#?}", width: 1.5 }],
+        ["y", "z", gap, "[4]", "[5]", "[6]", "[*]", gap, { latex: "#@^{2}" }, { latex: "#@^{#?}" }, { latex: "\\sqrt{#?}", width: 1.5, shift: { latex: "\\sqrt[3]{#?}", insert: "\\sqrt[3]{#?}" } }],
         ["w", { latex: "10^{#?}" }, gap, "[1]", "[2]", "[3]", "[-]", gap, "(", ")", "[backspace]"],
         [{ label: "[shift]", width: 2 }, gap, "[0]", "[.]", "[=]", "[+]", gap, "[left]", "[right]", "[return]"]
       ]
     };
-    if (vk) vk.layouts = [teclado123, "symbols", "alphabetic", "greek"];
+    // Pestaña f(x): reemplaza a la de símbolos; solo lo que la app sabe calcular
+    const F = (n) => conParentesis(n);
+    const ancha = (k) => ({ ...k, width: 1.5 });
+    const absoluto = { latex: "|x|", insert: "\\operatorname{abs}\\left(#?\\right)" };
+    const teclaFx = {
+      label: "f(x)",
+      rows: [
+        [F("sin"), F("cos"), F("tan"), gap, F("sinh"), F("cosh"), ancha(F("tanh"))],
+        [F("arcsin"), F("arccos"), F("arctan"), gap, F("ln"), F("log"), ancha(F("exp"))],
+        [F("cot"), F("sec"), F("csc"), gap, absoluto, { latex: "\\sqrt[3]{#?}" }, ancha({ latex: "\\sqrt[#?]{#?}" })],
+        ["x", "(", ")", gap, "[left]", "[right]", "[backspace]"]
+      ]
+    };
+    if (vk) vk.layouts = [teclado123, teclaFx, "alphabetic", "greek"];
   } catch (e) {
   }
   function buildNav() {
