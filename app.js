@@ -2618,7 +2618,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "3.2";
+  var VERSION = "3.3";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -2647,8 +2647,8 @@
     const teclado123 = {
       label: "123",
       rows: [
-        ["t", "x", gap, "[7]", "[8]", "[9]", "[/]", gap, { latex: "\\exponentialE" }, conParentesis("ln"), { latex: "\\pi", shift: conParentesis("sin"), variants: ["sin", "cos", "tan"].map(conParentesis) }],
-        ["y", "z", gap, "[4]", "[5]", "[6]", "[*]", gap, { latex: "#@^{2}" }, { latex: "#@^{#?}" }, { latex: "\\sqrt{#?}" }],
+        ["t", "x", gap, "[7]", "[8]", "[9]", "[/]", gap, { latex: "\\exponentialE" }, conParentesis("ln"), { latex: "\\pi", width: 1.5, shift: conParentesis("sin"), variants: ["sin", "cos", "tan"].map(conParentesis) }],
+        ["y", "z", gap, "[4]", "[5]", "[6]", "[*]", gap, { latex: "#@^{2}" }, { latex: "#@^{#?}" }, { latex: "\\sqrt{#?}", width: 1.5 }],
         ["w", { latex: "10^{#?}" }, gap, "[1]", "[2]", "[3]", "[-]", gap, "(", ")", "[backspace]"],
         [{ label: "[shift]", width: 2 }, gap, "[0]", "[.]", "[=]", "[+]", gap, "[left]", "[right]", "[return]"]
       ]
