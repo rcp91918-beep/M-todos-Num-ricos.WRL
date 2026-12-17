@@ -2619,7 +2619,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "3.6";
+  var VERSION = "3.7";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -3061,7 +3061,7 @@
     } catch (e) {
     }
     const g = el("div", { id: "gate", style: "position:fixed;inset:0;z-index:100000;background:#eef2fb;display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit" });
-    g.innerHTML = '<form id="gate-form" autocomplete="off" style="width:100%;max-width:340px;background:#fff;color:#111827;border-top:4px solid #2563eb;border-radius:14px;padding:26px 22px;text-align:center;display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 30px rgba(0,0,0,.18)"><img src="mn-icon.svg" alt="" style="width:56px;height:56px;border-radius:14px;margin:0 auto"><h2 style="margin:0;font-size:20px">M\xE9todos Num\xE9ricos</h2><p style="margin:0;font-size:13px;color:#64748b">Escribe la contrase\xF1a para continuar</p><input id="gate-pass" type="password" placeholder="Contrase\xF1a" autocomplete="off" autocapitalize="none" required style="text-align:center;font-size:17px;padding:11px;border-radius:8px;border:1px solid #cbd5e1;background:#f1f5f9;color:#111827"><button type="submit" style="background:#2563eb;color:#fff;border:0;border-radius:8px;padding:12px;font-size:16px;font-weight:600">Entrar</button><div id="gate-msg" role="alert" style="min-height:18px;color:#dc2626;font-size:13px"></div></form>';
+    g.innerHTML = '<form id="gate-form" autocomplete="off" style="width:100%;max-width:340px;background:#fff;color:#111827;border-top:4px solid #2563eb;border-radius:14px;padding:26px 22px;text-align:center;display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 30px rgba(0,0,0,.18)"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2"/></svg><h2 style="margin:0;font-size:20px">M\xE9todos Num\xE9ricos</h2><p style="margin:0;font-size:13px;color:#64748b">Escribe la contrase\xF1a para continuar</p><div style="position:relative"><input id="gate-pass" type="password" placeholder="Contrase\xF1a" autocomplete="off" autocapitalize="none" required style="width:100%;box-sizing:border-box;text-align:left;font-size:17px;padding:12px 44px 12px 14px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#111827"><button type="button" id="gate-eye" aria-label="Mostrar contrase\xF1a" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:8px;line-height:0;color:#475569;cursor:pointer"><svg id="eye-on" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg><svg id="eye-off" style="display:none" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10.7 10.7 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22"/></svg></button></div><button type="submit" style="background:#2563eb;color:#fff;border:0;border-radius:8px;padding:12px;font-size:16px;font-weight:600">Entrar</button><div id="gate-msg" role="alert" style="min-height:18px;color:#dc2626;font-size:13px"></div></form>';
     document.body.appendChild(g);
     const inp = g.querySelector("#gate-pass"), msg = g.querySelector("#gate-msg");
     g.querySelector("#gate-form").addEventListener("submit", async (ev) => {
@@ -3083,6 +3083,13 @@
       } catch (e) {
         msg.textContent = "No se pudo verificar. Abre la app con https.";
       }
+    });
+    g.querySelector("#gate-eye").addEventListener("click", () => {
+      const ver = inp.type === "password";
+      inp.type = ver ? "text" : "password";
+      g.querySelector("#eye-on").style.display = ver ? "none" : "";
+      g.querySelector("#eye-off").style.display = ver ? "" : "none";
+      inp.focus();
     });
     setTimeout(() => inp.focus(), 100);
   })();
