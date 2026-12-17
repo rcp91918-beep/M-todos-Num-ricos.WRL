@@ -2619,7 +2619,7 @@
   ];
 
   // ../metodos-numericos/js/app.js
-  var VERSION = "3.5";
+  var VERSION = "3.6";
   var $ = (s) => document.querySelector(s);
   var main = $("#main");
   var nav = $("#nav");
@@ -3054,6 +3054,38 @@
   pintarTema();
   $("#burger").addEventListener("click", () => document.body.classList.toggle("menu-open"));
   $("#scrim").addEventListener("click", () => document.body.classList.remove("menu-open"));
+  (function acceso() {
+    const HASH = "662a32c800a95e3f59e9a01de6fc8d4eab168d3725f8216948f6c1fb01fa4721";
+    try {
+      if (sessionStorage.getItem("mn-acceso") === HASH) return;
+    } catch (e) {
+    }
+    const g = el("div", { id: "gate", style: "position:fixed;inset:0;z-index:100000;background:#eef2fb;display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit" });
+    g.innerHTML = '<form id="gate-form" autocomplete="off" style="width:100%;max-width:340px;background:#fff;color:#111827;border-top:4px solid #2563eb;border-radius:14px;padding:26px 22px;text-align:center;display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 30px rgba(0,0,0,.18)"><img src="mn-icon.svg" alt="" style="width:56px;height:56px;border-radius:14px;margin:0 auto"><h2 style="margin:0;font-size:20px">M\xE9todos Num\xE9ricos</h2><p style="margin:0;font-size:13px;color:#64748b">Escribe la contrase\xF1a para continuar</p><input id="gate-pass" type="password" placeholder="Contrase\xF1a" autocomplete="off" autocapitalize="none" required style="text-align:center;font-size:17px;padding:11px;border-radius:8px;border:1px solid #cbd5e1;background:#f1f5f9;color:#111827"><button type="submit" style="background:#2563eb;color:#fff;border:0;border-radius:8px;padding:12px;font-size:16px;font-weight:600">Entrar</button><div id="gate-msg" role="alert" style="min-height:18px;color:#dc2626;font-size:13px"></div></form>';
+    document.body.appendChild(g);
+    const inp = g.querySelector("#gate-pass"), msg = g.querySelector("#gate-msg");
+    g.querySelector("#gate-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      msg.textContent = "";
+      try {
+        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("mn:" + inp.value.trim()));
+        const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+        if (hex === HASH) {
+          try {
+            sessionStorage.setItem("mn-acceso", HASH);
+          } catch (e) {
+          }
+          g.remove();
+        } else {
+          msg.textContent = "Contrase\xF1a incorrecta";
+          inp.select();
+        }
+      } catch (e) {
+        msg.textContent = "No se pudo verificar. Abre la app con https.";
+      }
+    });
+    setTimeout(() => inp.focus(), 100);
+  })();
   $("#ver").textContent = "Versi\xF3n " + VERSION;
   buildNav();
   window.addEventListener("hashchange", route);
